@@ -1,0 +1,44 @@
+# MySQL data directory - DO NOT commit
+mysql-data/
+
+# Environment files - may contain secrets
+.env
+.env.local
+.env.*.local
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
+
+# Build artifacts
+target/
+dist/
+node_modules/
+build/
+
+# Database backups
+backups/
+*.sql
+
+# Tool files
+.superpowers/
+*.bak
+*.tmp
+*.swp
+
+# Python cache (for generate_ppt.py)
+__pycache__/
+*.pyc
+
+# Generated files that can be regenerated
+*.pptx

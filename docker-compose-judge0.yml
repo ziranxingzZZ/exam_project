@@ -1,0 +1,241 @@
+services:
+  judge0-db-1:
+    image: postgres:16-alpine
+    container_name: judge0-db-1
+    restart: always
+    environment:
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0_pass_1
+    volumes:
+      - judge0-db-1-data:/var/lib/postgresql/data
+    networks:
+      - exam-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U judge0 -d judge0"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  judge0-worker-1:
+    image: judge0/judge0:1.13.1
+    container_name: judge0-worker-1
+    restart: always
+    environment:
+      JUDGE0_BASE_URL: http://judge0-server-1:2358
+      JUDGE0_MAINTENANCE_MODE: "false"
+    volumes:
+      - judge0-worker-1-tmp:/tmp
+    networks:
+      - exam-network
+    depends_on:
+      judge0-db-1:
+        condition: service_healthy
+      judge0-server-1:
+        condition: service_started
+
+  judge0-server-1:
+    image: judge0/judge0:1.13.1
+    container_name: judge0-server-1
+    restart: always
+    environment:
+      JUDGE0_DATABASE_HOST: judge0-db-1
+      JUDGE0_DATABASE_PORT: 5432
+      JUDGE0_DATABASE_NAME: judge0
+      JUDGE0_DATABASE_USER: judge0
+      JUDGE0_DATABASE_PASSWORD: judge0_pass_1
+      JUDGE0_REDIS_HOST: judge0-redis-1
+      JUDGE0_REDIS_PORT: 6379
+      JUDGE0_MAINTENANCE_MODE: "false"
+    ports:
+      - "2358:2358"
+    volumes:
+      - judge0-server-1-tmp:/tmp
+    networks:
+      - exam-network
+    depends_on:
+      judge0-db-1:
+        condition: service_healthy
+      judge0-redis-1:
+        condition: service_healthy
+
+  judge0-redis-1:
+    image: redis:7-alpine
+    container_name: judge0-redis-1
+    restart: always
+    volumes:
+      - judge0-redis-1-data:/data
+    networks:
+      - exam-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  judge0-db-2:
+    image: postgres:16-alpine
+    container_name: judge0-db-2
+    restart: always
+    environment:
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0_pass_2
+    volumes:
+      - judge0-db-2-data:/var/lib/postgresql/data
+    networks:
+      - exam-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U judge0 -d judge0"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  judge0-worker-2:
+    image: judge0/judge0:1.13.1
+    container_name: judge0-worker-2
+    restart: always
+    environment:
+      JUDGE0_BASE_URL: http://judge0-server-2:2358
+      JUDGE0_MAINTENANCE_MODE: "false"
+    volumes:
+      - judge0-worker-2-tmp:/tmp
+    networks:
+      - exam-network
+    depends_on:
+      judge0-db-2:
+        condition: service_healthy
+      judge0-server-2:
+        condition: service_started
+
+  judge0-server-2:
+    image: judge0/judge0:1.13.1
+    container_name: judge0-server-2
+    restart: always
+    environment:
+      JUDGE0_DATABASE_HOST: judge0-db-2
+      JUDGE0_DATABASE_PORT: 5432
+      JUDGE0_DATABASE_NAME: judge0
+      JUDGE0_DATABASE_USER: judge0
+      JUDGE0_DATABASE_PASSWORD: judge0_pass_2
+      JUDGE0_REDIS_HOST: judge0-redis-2
+      JUDGE0_REDIS_PORT: 6379
+      JUDGE0_MAINTENANCE_MODE: "false"
+    ports:
+      - "2359:2358"
+    volumes:
+      - judge0-server-2-tmp:/tmp
+    networks:
+      - exam-network
+    depends_on:
+      judge0-db-2:
+        condition: service_healthy
+      judge0-redis-2:
+        condition: service_healthy
+
+  judge0-redis-2:
+    image: redis:7-alpine
+    container_name: judge0-redis-2
+    restart: always
+    volumes:
+      - judge0-redis-2-data:/data
+    networks:
+      - exam-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  judge0-db-3:
+    image: postgres:16-alpine
+    container_name: judge0-db-3
+    restart: always
+    environment:
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0_pass_3
+    volumes:
+      - judge0-db-3-data:/var/lib/postgresql/data
+    networks:
+      - exam-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U judge0 -d judge0"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  judge0-worker-3:
+    image: judge0/judge0:1.13.1
+    container_name: judge0-worker-3
+    restart: always
+    environment:
+      JUDGE0_BASE_URL: http://judge0-server-3:2358
+      JUDGE0_MAINTENANCE_MODE: "false"
+    volumes:
+      - judge0-worker-3-tmp:/tmp
+    networks:
+      - exam-network
+    depends_on:
+      judge0-db-3:
+        condition: service_healthy
+      judge0-server-3:
+        condition: service_started
+
+  judge0-server-3:
+    image: judge0/judge0:1.13.1
+    container_name: judge0-server-3
+    restart: always
+    environment:
+      JUDGE0_DATABASE_HOST: judge0-db-3
+      JUDGE0_DATABASE_PORT: 5432
+      JUDGE0_DATABASE_NAME: judge0
+      JUDGE0_DATABASE_USER: judge0
+      JUDGE0_DATABASE_PASSWORD: judge0_pass_3
+      JUDGE0_REDIS_HOST: judge0-redis-3
+      JUDGE0_REDIS_PORT: 6379
+      JUDGE0_MAINTENANCE_MODE: "false"
+    ports:
+      - "2360:2358"
+    volumes:
+      - judge0-server-3-tmp:/tmp
+    networks:
+      - exam-network
+    depends_on:
+      judge0-db-3:
+        condition: service_healthy
+      judge0-redis-3:
+        condition: service_healthy
+
+  judge0-redis-3:
+    image: redis:7-alpine
+    container_name: judge0-redis-3
+    restart: always
+    volumes:
+      - judge0-redis-3-data:/data
+    networks:
+      - exam-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+networks:
+  exam-network:
+    external: true
+    name: exam-project_exam-network
+
+volumes:
+  judge0-db-1-data:
+  judge0-redis-1-data:
+  judge0-server-1-tmp:
+  judge0-worker-1-tmp:
+  judge0-db-2-data:
+  judge0-redis-2-data:
+  judge0-server-2-tmp:
+  judge0-worker-2-tmp:
+  judge0-db-3-data:
+  judge0-redis-3-data:
+  judge0-server-3-tmp:
+  judge0-worker-3-tmp:
