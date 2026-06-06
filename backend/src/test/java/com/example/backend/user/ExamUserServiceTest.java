@@ -408,7 +408,7 @@ class ExamUserServiceTest {
             when(userMapper.updateById(any(ExamUser.class))).thenReturn(1);
 
             UserResponse response = examUserService.updateMe(1L,
-                    new UpdateMeRequest("新名字", "S001", "new@test.com", null, null));
+                    new UpdateMeRequest("新名字", "S001", "new@test.com", null, null, null, null));
 
             assertEquals("新名字", response.realName());
             verify(fieldEncryptor).encrypt("new@test.com");
@@ -423,7 +423,7 @@ class ExamUserServiceTest {
 
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> examUserService.updateMe(1L,
-                            new UpdateMeRequest(null, null, null, null, "NewPass123")));
+                            new UpdateMeRequest(null, null, null, null, null, null, "NewPass123")));
             assertEquals("修改密码需要提供旧密码", ex.getMessage());
         }
 
@@ -436,7 +436,7 @@ class ExamUserServiceTest {
 
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> examUserService.updateMe(1L,
-                            new UpdateMeRequest(null, null, null, "WrongOld", "NewPass123")));
+                            new UpdateMeRequest(null, null, null, null, null, "WrongOld", "NewPass123")));
             assertEquals("旧密码不正确", ex.getMessage());
         }
 
@@ -451,7 +451,7 @@ class ExamUserServiceTest {
             when(userMapper.updateById(any(ExamUser.class))).thenReturn(1);
 
             examUserService.updateMe(1L,
-                    new UpdateMeRequest(null, null, null, "OldPass123", "NewPass123"));
+                    new UpdateMeRequest(null, null, null, null, null, "OldPass123", "NewPass123"));
 
             verify(passwordEncoder).encode("NewPass123");
             verify(userMapper).updateById(argThat(u -> "newEncodedPass".equals(u.getPasswordHash())));
@@ -465,7 +465,7 @@ class ExamUserServiceTest {
             when(userMapper.updateById(any(ExamUser.class))).thenReturn(1);
 
             examUserService.updateMe(1L,
-                    new UpdateMeRequest(null, null, null, "oldPass", "   "));
+                    new UpdateMeRequest(null, null, null, null, null, "oldPass", "   "));
 
             verify(passwordEncoder, never()).encode(anyString());
         }

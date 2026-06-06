@@ -66,7 +66,7 @@ class UsabilityTest {
 
             // GlobalExceptionHandler 将 RuntimeException 转为友好消息
             GlobalExceptionHandler handler = new GlobalExceptionHandler();
-            Result<Void> runtimeResult = handler.handleRuntime(new RuntimeException("DB connection failed"));
+            Result<Void> runtimeResult = handler.handleRuntime(new RuntimeException("DB connection failed")).getBody();
             assertEquals("服务器内部错误", runtimeResult.getMessage(),
                     "运行时异常应返回通用友好消息，不暴露技术细节");
             assertFalse(runtimeResult.getMessage().contains("DB connection"),
@@ -78,7 +78,7 @@ class UsabilityTest {
         void permissionDeniedMessagesExplainRequiredRole() {
             // AccessDeniedException 应被转换为说明性消息
             GlobalExceptionHandler handler = new GlobalExceptionHandler();
-            Result<Void> result = handler.handleAccessDenied(new AccessDeniedException("Access Denied"));
+            Result<Void> result = handler.handleAccessDenied(new AccessDeniedException("Access Denied")).getBody();
             assertEquals("权限不足", result.getMessage(),
                     "权限拒绝消息应说明权限不足");
             assertEquals(403, result.getCode(), "权限拒绝应返回403状态码");

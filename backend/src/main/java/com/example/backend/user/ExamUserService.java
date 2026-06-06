@@ -208,12 +208,22 @@ public class ExamUserService {
         if (request.email() != null) {
             user.setEmail(fieldEncryptor.encrypt(request.email()));
         }
+        if (request.phone() != null) {
+            user.setPhone(request.phone());
+        }
+        if (request.avatar() != null) {
+            user.setAvatar(request.avatar());
+        }
         if (request.newPassword() != null && !request.newPassword().isBlank()) {
             if (request.oldPassword() == null || request.oldPassword().isBlank()) {
                 throw new IllegalArgumentException("修改密码需要提供旧密码");
             }
             if (!passwordEncoder.matches(request.oldPassword(), user.getPasswordHash())) {
                 throw new IllegalArgumentException("旧密码不正确");
+            }
+            // 简单密码强度校验
+            if (isWeakPassword(request.newPassword())) {
+                throw new IllegalArgumentException("新密码不能为纯数字或顺序字符，至少包含字母和数字");
             }
             user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
             recordPasswordChange(user.getId());
@@ -223,10 +233,32 @@ public class ExamUserService {
         return UserResponse.fromEntity(user, fieldEncryptor);
     }
 
+    /**
+     * 弱密码检测：纯数字、纯字母、连续/重复字符等。
+     */
+    private boolean isWeakPassword(String pw) {
+        if (pw == null || pw.length() < 6) return true;
+        boolean allDigit = pw.chars().allMatch(Character::isDigit);
+        boolean allLetter = pw.chars().allMatch(Character::isLetter);
+        if (allDigit || allLetter) return true;
+        // 连续递增/递减数字
+        boolean inc = true, dec = true, same = true;
+        for (int i = 1; i < pw.length(); i++) {
+            char prev = pw.charAt(i - 1), cur = pw.charAt(i);
+            if (cur - prev != 1) inc = false;
+            if (prev - cur != 1) dec = false;
+            if (cur != prev) same = false;
+        }
+        return inc || dec || same;
+    }
+
     public void changePassword(Long userId, String oldPassword, String newPassword) {
         ExamUser user = getByIdOrThrow(userId);
         if (!passwordEncoder.matches(oldPassword, user.getPasswordHash())) {
             throw new IllegalArgumentException("旧密码不正确");
+        }
+        if (isWeakPassword(newPassword)) {
+            throw new IllegalArgumentException("新密码不能为纯数字或顺序字符，至少包含字母和数字");
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setUpdatedAt(LocalDateTime.now());

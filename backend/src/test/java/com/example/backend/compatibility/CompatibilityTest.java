@@ -129,11 +129,11 @@ class CompatibilityTest {
 
             // GlobalExceptionHandler 返回的 Result 包含对应错误码
             GlobalExceptionHandler handler = new GlobalExceptionHandler();
-            Result<Void> result = handler.handleBusinessException(badRequest);
+            Result<Void> result = handler.handleBusinessException(badRequest).getBody();
             assertEquals(400, result.getCode());
             assertFalse(result.isSuccess());
 
-            Result<Void> forbiddenResult = handler.handleBusinessException(forbidden);
+            Result<Void> forbiddenResult = handler.handleBusinessException(forbidden).getBody();
             assertEquals(403, forbiddenResult.getCode());
         }
 

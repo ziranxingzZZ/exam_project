@@ -634,7 +634,7 @@ class ClassJoinServiceTest {
         @Test
         @DisplayName("返回搜索到的学生列表")
         void shouldReturnStudentList() {
-            UserResponse dto = new UserResponse(3L, "student1", Role.STUDENT, "张三", "2024001", null);
+            UserResponse dto = new UserResponse(3L, "student1", Role.STUDENT, "张三", "2024001", null, null, null, 1);
             when(userService.searchStudents("张")).thenReturn(List.of(dto));
 
             List<Map<String, Object>> result = classJoinService.searchPlatformStudents("张");

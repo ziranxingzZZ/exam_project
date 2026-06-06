@@ -24,6 +24,9 @@ public class Judge0Util {
 
     private final AtomicInteger roundRobinIndex = new AtomicInteger(0);
 
+    // Map submission token -> the base URL that accepted it, so polling uses the same instance
+    private final java.util.Map<String, String> tokenToBaseUrlMap = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static final int MAX_POLL_ATTEMPTS = 30;
     private static final long INITIAL_POLL_INTERVAL_MS = 300;
     private static final long MAX_POLL_INTERVAL_MS = 3000;
@@ -70,14 +73,24 @@ public class Judge0Util {
                 requestBody.put("cpu_time_limit", timeLimit / 1000.0);
                 requestBody.put("memory_limit", memoryLimit * 1024);
 
-                HttpEntity<Map<String, Object>> entity = new HttpEntity<>(requestBody, createHeaders());
+                // Serialize manually so the JSON body is guaranteed correct
+                com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                String jsonBody = mapper.writeValueAsString(requestBody);
+                org.springframework.http.HttpHeaders jsonHeaders = new org.springframework.http.HttpHeaders();
+                jsonHeaders.setContentType(org.springframework.http.MediaType.APPLICATION_JSON);
+                String authTok = judge0Config.getApiToken();
+                if (authTok != null && !authTok.isBlank()) jsonHeaders.set("X-Auth-Token", authTok);
+                HttpEntity<String> entity = new HttpEntity<>(jsonBody, jsonHeaders);
                 ResponseEntity<Map> response = restTemplate.exchange(
                     baseUrl + judge0Config.getSubmitPath(),
                     HttpMethod.POST,
                     entity,
                     Map.class
                 );
-                return (String) response.getBody().get("token");
+                // Store the base URL alongside the token so the same instance is used for polling
+                String tokenValue = (String) response.getBody().get("token");
+                tokenToBaseUrlMap.put(tokenValue, baseUrl);
+                return tokenValue;
             } catch (Exception e) {
                 lastException = e;
                 System.err.println("Judge0实例提交失败(" + baseUrl + "): " + e.getMessage() + "，尝试下一个实例");
@@ -87,7 +100,8 @@ public class Judge0Util {
     }
 
     public JudgeResult getJudgeResult(String token) {
-        String baseUrl = getNextBaseUrl();
+        // Use the same base URL the submission was sent to (each Judge0 instance has its own DB)
+        String baseUrl = tokenToBaseUrlMap.getOrDefault(token, getNextBaseUrl());
         String url = baseUrl + judge0Config.getResultPath().replace("{token}", token);
         long startTime = System.currentTimeMillis();
         long interval = INITIAL_POLL_INTERVAL_MS;

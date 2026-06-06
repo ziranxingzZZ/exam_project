@@ -81,7 +81,15 @@ export const authAPI = {
 export const userAPI = {
   getMe: () => api.get('/api/users/me'),
   updateMe: (data) => api.put('/api/users/me', data),
-  changePassword: (data) => api.put('/api/users/me/password', data)
+  changePassword: (data) => api.put('/api/users/me/password', data),
+  uploadAvatar: (dataUrl) => api.put('/api/users/me/avatar', { dataUrl }),
+  removeAvatar: () => api.delete('/api/users/me/avatar'),
+  getPreferences: () => api.get('/api/users/me/preferences'),
+  updatePreferences: (data) => api.put('/api/users/me/preferences', data),
+  getPrivacy: () => api.get('/api/users/me/privacy'),
+  updatePrivacy: (data) => api.put('/api/users/me/privacy', data),
+  getLoginHistory: (limit = 20) => api.get('/api/users/me/login-history', { params: { limit } }),
+  kickoutOtherDevices: () => api.post('/api/users/me/kickout-others')
 }
 
 export const examAPI = {

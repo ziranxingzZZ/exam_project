@@ -10,7 +10,10 @@ public record UserResponse(
         Role role,
         String realName,
         String studentNumber,
-        String email
+        String email,
+        String phone,
+        String avatar,
+        Integer enabled
 ) {
     public static UserResponse fromEntity(ExamUser user) {
         return new UserResponse(
@@ -19,7 +22,10 @@ public record UserResponse(
                 user.getRole(),
                 user.getRealName(),
                 user.getStudentNumber(),
-                user.getEmail() // 未解密，用于不需要邮箱明文的场景
+                user.getEmail(), // 未解密，用于不需要邮箱明文的场景
+                user.getPhone(),
+                user.getAvatar(),
+                user.getEnabled()
         );
     }
 
@@ -38,7 +44,10 @@ public record UserResponse(
                 user.getRole(),
                 user.getRealName(),
                 user.getStudentNumber(),
-                decryptedEmail
+                decryptedEmail,
+                user.getPhone(),
+                user.getAvatar(),
+                user.getEnabled()
         );
     }
 }

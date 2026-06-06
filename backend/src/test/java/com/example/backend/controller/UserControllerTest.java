@@ -36,7 +36,7 @@ class UserControllerTest {
 
     @BeforeEach
     void setUp() {
-        userController = new UserController(userService);
+        userController = new UserController(userService, null, null, null, null, null);
 
         studentDetails = new ExamUserDetails(1L, "student1", "hash", Role.STUDENT, 1, null, List.of());
         teacherDetails = new ExamUserDetails(2L, "teacher1", "hash", Role.TEACHER, 1, null, List.of());
@@ -52,7 +52,7 @@ class UserControllerTest {
         @Test
         @DisplayName("正常获取 - 学生用户获取自己的信息")
         void me_studentUser_returnsUserInfo() {
-            UserResponse userResponse = new UserResponse(1L, "student1", Role.STUDENT, "张三", "2024001", "stu@test.com");
+            UserResponse userResponse = new UserResponse(1L, "student1", Role.STUDENT, "张三", "2024001", "stu@test.com", null, null, 1);
             when(userService.getMe(1L)).thenReturn(userResponse);
 
             try (MockedStatic<SecurityUtil> mockedStatic = mockStatic(SecurityUtil.class)) {
@@ -74,7 +74,7 @@ class UserControllerTest {
         @Test
         @DisplayName("正常获取 - 教师用户获取自己的信息")
         void me_teacherUser_returnsUserInfo() {
-            UserResponse userResponse = new UserResponse(2L, "teacher1", Role.TEACHER, "李老师", null, "tch@test.com");
+            UserResponse userResponse = new UserResponse(2L, "teacher1", Role.TEACHER, "李老师", null, "tch@test.com", null, null, 1);
             when(userService.getMe(2L)).thenReturn(userResponse);
 
             try (MockedStatic<SecurityUtil> mockedStatic = mockStatic(SecurityUtil.class)) {
@@ -92,7 +92,7 @@ class UserControllerTest {
         @Test
         @DisplayName("正常获取 - 管理员获取自己的信息")
         void me_adminUser_returnsUserInfo() {
-            UserResponse userResponse = new UserResponse(3L, "admin1", Role.SUPER_ADMIN, "管理员", null, "admin@test.com");
+            UserResponse userResponse = new UserResponse(3L, "admin1", Role.SUPER_ADMIN, "管理员", null, "admin@test.com", null, null, 1);
             when(userService.getMe(3L)).thenReturn(userResponse);
 
             try (MockedStatic<SecurityUtil> mockedStatic = mockStatic(SecurityUtil.class)) {
@@ -145,8 +145,8 @@ class UserControllerTest {
         @Test
         @DisplayName("正常更新 - 修改真实姓名")
         void updateMe_updateRealName_returnsUpdatedUser() {
-            UpdateMeRequest request = new UpdateMeRequest("新名字", null, null, null, null);
-            UserResponse updatedResponse = new UserResponse(1L, "student1", Role.STUDENT, "新名字", "2024001", "stu@test.com");
+            UpdateMeRequest request = new UpdateMeRequest("新名字", null, null, null, null, null, null);
+            UserResponse updatedResponse = new UserResponse(1L, "student1", Role.STUDENT, "新名字", "2024001", "stu@test.com", null, null, 1);
             when(userService.updateMe(1L, request)).thenReturn(updatedResponse);
 
             try (MockedStatic<SecurityUtil> mockedStatic = mockStatic(SecurityUtil.class)) {
@@ -165,8 +165,8 @@ class UserControllerTest {
         @Test
         @DisplayName("正常更新 - 修改邮箱")
         void updateMe_updateEmail_returnsUpdatedUser() {
-            UpdateMeRequest request = new UpdateMeRequest(null, null, "new@test.com", null, null);
-            UserResponse updatedResponse = new UserResponse(1L, "student1", Role.STUDENT, "张三", "2024001", "new@test.com");
+            UpdateMeRequest request = new UpdateMeRequest(null, null, "new@test.com", null, null, null, null);
+            UserResponse updatedResponse = new UserResponse(1L, "student1", Role.STUDENT, "张三", "2024001", "new@test.com", null, null, 1);
             when(userService.updateMe(1L, request)).thenReturn(updatedResponse);
 
             try (MockedStatic<SecurityUtil> mockedStatic = mockStatic(SecurityUtil.class)) {
@@ -183,8 +183,8 @@ class UserControllerTest {
         @Test
         @DisplayName("正常更新 - 修改学号")
         void updateMe_updateStudentNumber_returnsUpdatedUser() {
-            UpdateMeRequest request = new UpdateMeRequest(null, "2024999", null, null, null);
-            UserResponse updatedResponse = new UserResponse(1L, "student1", Role.STUDENT, "张三", "2024999", "stu@test.com");
+            UpdateMeRequest request = new UpdateMeRequest(null, "2024999", null, null, null, null, null);
+            UserResponse updatedResponse = new UserResponse(1L, "student1", Role.STUDENT, "张三", "2024999", "stu@test.com", null, null, 1);
             when(userService.updateMe(1L, request)).thenReturn(updatedResponse);
 
             try (MockedStatic<SecurityUtil> mockedStatic = mockStatic(SecurityUtil.class)) {
@@ -201,8 +201,8 @@ class UserControllerTest {
         @Test
         @DisplayName("正常更新 - 修改密码（提供旧密码和新密码）")
         void updateMe_updatePassword_returnsUpdatedUser() {
-            UpdateMeRequest request = new UpdateMeRequest(null, null, null, "oldPass123", "newPass456");
-            UserResponse updatedResponse = new UserResponse(1L, "student1", Role.STUDENT, "张三", "2024001", "stu@test.com");
+            UpdateMeRequest request = new UpdateMeRequest(null, null, null, null, null, "oldPass123", "newPass456");
+            UserResponse updatedResponse = new UserResponse(1L, "student1", Role.STUDENT, "张三", "2024001", "stu@test.com", null, null, 1);
             when(userService.updateMe(1L, request)).thenReturn(updatedResponse);
 
             try (MockedStatic<SecurityUtil> mockedStatic = mockStatic(SecurityUtil.class)) {
@@ -219,7 +219,7 @@ class UserControllerTest {
         @Test
         @DisplayName("更新失败 - 修改密码时未提供旧密码")
         void updateMe_changePasswordWithoutOldPassword_throwsException() {
-            UpdateMeRequest request = new UpdateMeRequest(null, null, null, null, "newPass456");
+            UpdateMeRequest request = new UpdateMeRequest(null, null, null, null, null, null, "newPass456");
             when(userService.updateMe(1L, request))
                     .thenThrow(new IllegalArgumentException("修改密码需要提供旧密码"));
 
@@ -235,7 +235,7 @@ class UserControllerTest {
         @Test
         @DisplayName("更新失败 - 旧密码不正确")
         void updateMe_wrongOldPassword_throwsException() {
-            UpdateMeRequest request = new UpdateMeRequest(null, null, null, "wrongOldPass", "newPass456");
+            UpdateMeRequest request = new UpdateMeRequest(null, null, null, null, null, "wrongOldPass", "newPass456");
             when(userService.updateMe(1L, request))
                     .thenThrow(new IllegalArgumentException("旧密码不正确"));
 
@@ -251,7 +251,7 @@ class UserControllerTest {
         @Test
         @DisplayName("未登录 - 更新时抛出IllegalStateException")
         void updateMe_notLoggedIn_throwsException() {
-            UpdateMeRequest request = new UpdateMeRequest("新名字", null, null, null, null);
+            UpdateMeRequest request = new UpdateMeRequest("新名字", null, null, null, null, null, null);
 
             try (MockedStatic<SecurityUtil> mockedStatic = mockStatic(SecurityUtil.class)) {
                 mockedStatic.when(SecurityUtil::currentUserOrThrow)

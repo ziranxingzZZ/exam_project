@@ -217,6 +217,14 @@ describe('API layer', () => {
       expect(typeof userAPI.getMe).toBe('function')
       expect(typeof userAPI.updateMe).toBe('function')
       expect(typeof userAPI.changePassword).toBe('function')
+      expect(typeof userAPI.uploadAvatar).toBe('function')
+      expect(typeof userAPI.removeAvatar).toBe('function')
+      expect(typeof userAPI.getPreferences).toBe('function')
+      expect(typeof userAPI.updatePreferences).toBe('function')
+      expect(typeof userAPI.getPrivacy).toBe('function')
+      expect(typeof userAPI.updatePrivacy).toBe('function')
+      expect(typeof userAPI.getLoginHistory).toBe('function')
+      expect(typeof userAPI.kickoutOtherDevices).toBe('function')
     })
 
     it('should export examAPI with expected methods', () => {

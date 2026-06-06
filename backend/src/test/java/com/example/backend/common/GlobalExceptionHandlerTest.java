@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,12 +31,15 @@ class GlobalExceptionHandlerTest {
         void handleBusinessException_shouldReturnCorrectCodeAndMessage() {
             BusinessException ex = new BusinessException(404, "资源不存在");
 
-            Result<Void> result = handler.handleBusinessException(ex);
+            ResponseEntity<Result<Void>> response = handler.handleBusinessException(ex);
+            Result<Void> result = response.getBody();
 
+            assertNotNull(result);
             assertFalse(result.isSuccess());
             assertEquals(404, result.getCode());
             assertEquals("资源不存在", result.getMessage());
             assertNull(result.getData());
+            assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         }
 
         @Test
@@ -42,8 +47,10 @@ class GlobalExceptionHandlerTest {
         void handleBusinessException_defaultCode_shouldReturn400() {
             BusinessException ex = new BusinessException("参数错误");
 
-            Result<Void> result = handler.handleBusinessException(ex);
+            ResponseEntity<Result<Void>> response = handler.handleBusinessException(ex);
+            Result<Void> result = response.getBody();
 
+            assertNotNull(result);
             assertFalse(result.isSuccess());
             assertEquals(400, result.getCode());
             assertEquals("参数错误", result.getMessage());
@@ -59,12 +66,15 @@ class GlobalExceptionHandlerTest {
         void handleIllegalState_shouldReturnCode400() {
             IllegalStateException ex = new IllegalStateException("状态非法");
 
-            Result<Void> result = handler.handleIllegalState(ex);
+            ResponseEntity<Result<Void>> response = handler.handleIllegalState(ex);
+            Result<Void> result = response.getBody();
 
+            assertNotNull(result);
             assertFalse(result.isSuccess());
             assertEquals(400, result.getCode());
             assertEquals("状态非法", result.getMessage());
             assertNull(result.getData());
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         }
     }
 
@@ -77,12 +87,15 @@ class GlobalExceptionHandlerTest {
         void handleIllegalArgument_shouldReturnCode400() {
             IllegalArgumentException ex = new IllegalArgumentException("参数不合法");
 
-            Result<Void> result = handler.handleIllegalArgument(ex);
+            ResponseEntity<Result<Void>> response = handler.handleIllegalArgument(ex);
+            Result<Void> result = response.getBody();
 
+            assertNotNull(result);
             assertFalse(result.isSuccess());
             assertEquals(400, result.getCode());
             assertEquals("参数不合法", result.getMessage());
             assertNull(result.getData());
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
         }
     }
 
@@ -95,12 +108,15 @@ class GlobalExceptionHandlerTest {
         void handleAccessDenied_shouldReturnCode403() {
             AccessDeniedException ex = new AccessDeniedException("Access is denied");
 
-            Result<Void> result = handler.handleAccessDenied(ex);
+            ResponseEntity<Result<Void>> response = handler.handleAccessDenied(ex);
+            Result<Void> result = response.getBody();
 
+            assertNotNull(result);
             assertFalse(result.isSuccess());
             assertEquals(403, result.getCode());
             assertEquals("权限不足", result.getMessage());
             assertNull(result.getData());
+            assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
         }
     }
 
@@ -113,12 +129,15 @@ class GlobalExceptionHandlerTest {
         void handleRuntime_shouldReturnCode500() {
             RuntimeException ex = new RuntimeException("数据库连接失败");
 
-            Result<Void> result = handler.handleRuntime(ex);
+            ResponseEntity<Result<Void>> response = handler.handleRuntime(ex);
+            Result<Void> result = response.getBody();
 
+            assertNotNull(result);
             assertFalse(result.isSuccess());
             assertEquals(500, result.getCode());
             assertEquals("服务器内部错误", result.getMessage());
             assertNull(result.getData());
+            assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
         }
     }
 
@@ -131,12 +150,15 @@ class GlobalExceptionHandlerTest {
         void handleOther_shouldReturnCode500() {
             Exception ex = new Exception("未知错误");
 
-            Result<Void> result = handler.handleOther(ex);
+            ResponseEntity<Result<Void>> response = handler.handleOther(ex);
+            Result<Void> result = response.getBody();
 
+            assertNotNull(result);
             assertFalse(result.isSuccess());
             assertEquals(500, result.getCode());
             assertEquals("服务器内部错误", result.getMessage());
             assertNull(result.getData());
+            assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
         }
     }
 }

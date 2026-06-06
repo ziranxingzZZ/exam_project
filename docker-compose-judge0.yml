@@ -1,6 +1,6 @@
 services:
   judge0-db-1:
-    image: postgres:16-alpine
+    image: postgres:13
     container_name: judge0-db-1
     restart: always
     environment:
@@ -18,35 +18,52 @@ services:
       retries: 5
 
   judge0-worker-1:
-    image: judge0/judge0:1.13.1
+    image: judge0/judge0:latest
     container_name: judge0-worker-1
     restart: always
+    privileged: true
+    command: ["/api/scripts/workers"]
     environment:
-      JUDGE0_BASE_URL: http://judge0-server-1:2358
-      JUDGE0_MAINTENANCE_MODE: "false"
+      MAINTENANCE_MESSAGE: ""
+      POSTGRES_HOST: judge0-db-1
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0_pass_1
+      REDIS_HOST: judge0-redis-1
+      REDIS_PORT: 6379
+      # Disable cgroups: cgroup v2 in this host is read-only and isolate --cg fails
+      ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT: "true"
+      ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT: "true"
     volumes:
       - judge0-worker-1-tmp:/tmp
+      - ./judge0-box/1:/box
     networks:
       - exam-network
     depends_on:
-      judge0-db-1:
-        condition: service_healthy
       judge0-server-1:
         condition: service_started
 
   judge0-server-1:
-    image: judge0/judge0:1.13.1
+    image: judge0/judge0:latest
     container_name: judge0-server-1
     restart: always
     environment:
-      JUDGE0_DATABASE_HOST: judge0-db-1
-      JUDGE0_DATABASE_PORT: 5432
-      JUDGE0_DATABASE_NAME: judge0
-      JUDGE0_DATABASE_USER: judge0
-      JUDGE0_DATABASE_PASSWORD: judge0_pass_1
-      JUDGE0_REDIS_HOST: judge0-redis-1
-      JUDGE0_REDIS_PORT: 6379
-      JUDGE0_MAINTENANCE_MODE: "false"
+      MAINTENANCE_MESSAGE: ""
+      POSTGRES_HOST: judge0-db-1
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0_pass_1
+      REDIS_HOST: judge0-redis-1
+      REDIS_PORT: 6379
+      # Disable cgroups so isolate uses built-in resource limits (works with cgroup v2 ro)
+      ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT: "true"
+      ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT: "true"
+      # Skip db:create and db:migrate - database is pre-created
+      DISABLE_DATABASE_ENVIRONMENT_CHECK: "1"
+      DISABLE_MIGRATIONS: "true"
+      ALLOW_ENABLE_WAIT_RESULT: "true"
     ports:
       - "2358:2358"
     volumes:
@@ -74,7 +91,7 @@ services:
       retries: 5
 
   judge0-db-2:
-    image: postgres:16-alpine
+    image: postgres:13
     container_name: judge0-db-2
     restart: always
     environment:
@@ -92,35 +109,49 @@ services:
       retries: 5
 
   judge0-worker-2:
-    image: judge0/judge0:1.13.1
+    image: judge0/judge0:latest
     container_name: judge0-worker-2
     restart: always
+    privileged: true
+    command: ["/api/scripts/workers"]
     environment:
-      JUDGE0_BASE_URL: http://judge0-server-2:2358
-      JUDGE0_MAINTENANCE_MODE: "false"
+      MAINTENANCE_MESSAGE: ""
+      POSTGRES_HOST: judge0-db-2
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0_pass_2
+      REDIS_HOST: judge0-redis-2
+      REDIS_PORT: 6379
+      ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT: "true"
+      ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT: "true"
     volumes:
       - judge0-worker-2-tmp:/tmp
+      - ./judge0-box/2:/box
     networks:
       - exam-network
     depends_on:
-      judge0-db-2:
-        condition: service_healthy
       judge0-server-2:
         condition: service_started
 
   judge0-server-2:
-    image: judge0/judge0:1.13.1
+    image: judge0/judge0:latest
     container_name: judge0-server-2
     restart: always
     environment:
-      JUDGE0_DATABASE_HOST: judge0-db-2
-      JUDGE0_DATABASE_PORT: 5432
-      JUDGE0_DATABASE_NAME: judge0
-      JUDGE0_DATABASE_USER: judge0
-      JUDGE0_DATABASE_PASSWORD: judge0_pass_2
-      JUDGE0_REDIS_HOST: judge0-redis-2
-      JUDGE0_REDIS_PORT: 6379
-      JUDGE0_MAINTENANCE_MODE: "false"
+      MAINTENANCE_MESSAGE: ""
+      POSTGRES_HOST: judge0-db-2
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0_pass_2
+      REDIS_HOST: judge0-redis-2
+      REDIS_PORT: 6379
+      ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT: "true"
+      ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT: "true"
+      DISABLE_DATABASE_ENVIRONMENT_CHECK: "1"
+      DISABLE_MIGRATIONS: "true"
+      ALLOW_ENABLE_WAIT_RESULT: "true"
     ports:
       - "2359:2358"
     volumes:
@@ -148,7 +179,7 @@ services:
       retries: 5
 
   judge0-db-3:
-    image: postgres:16-alpine
+    image: postgres:13
     container_name: judge0-db-3
     restart: always
     environment:
@@ -166,35 +197,49 @@ services:
       retries: 5
 
   judge0-worker-3:
-    image: judge0/judge0:1.13.1
+    image: judge0/judge0:latest
     container_name: judge0-worker-3
     restart: always
+    privileged: true
+    command: ["/api/scripts/workers"]
     environment:
-      JUDGE0_BASE_URL: http://judge0-server-3:2358
-      JUDGE0_MAINTENANCE_MODE: "false"
+      MAINTENANCE_MESSAGE: ""
+      POSTGRES_HOST: judge0-db-3
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0_pass_3
+      REDIS_HOST: judge0-redis-3
+      REDIS_PORT: 6379
+      ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT: "true"
+      ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT: "true"
     volumes:
       - judge0-worker-3-tmp:/tmp
+      - ./judge0-box/3:/box
     networks:
       - exam-network
     depends_on:
-      judge0-db-3:
-        condition: service_healthy
       judge0-server-3:
         condition: service_started
 
   judge0-server-3:
-    image: judge0/judge0:1.13.1
+    image: judge0/judge0:latest
     container_name: judge0-server-3
     restart: always
     environment:
-      JUDGE0_DATABASE_HOST: judge0-db-3
-      JUDGE0_DATABASE_PORT: 5432
-      JUDGE0_DATABASE_NAME: judge0
-      JUDGE0_DATABASE_USER: judge0
-      JUDGE0_DATABASE_PASSWORD: judge0_pass_3
-      JUDGE0_REDIS_HOST: judge0-redis-3
-      JUDGE0_REDIS_PORT: 6379
-      JUDGE0_MAINTENANCE_MODE: "false"
+      MAINTENANCE_MESSAGE: ""
+      POSTGRES_HOST: judge0-db-3
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: judge0
+      POSTGRES_USER: judge0
+      POSTGRES_PASSWORD: judge0_pass_3
+      REDIS_HOST: judge0-redis-3
+      REDIS_PORT: 6379
+      ENABLE_PER_PROCESS_AND_THREAD_TIME_LIMIT: "true"
+      ENABLE_PER_PROCESS_AND_THREAD_MEMORY_LIMIT: "true"
+      DISABLE_DATABASE_ENVIRONMENT_CHECK: "1"
+      DISABLE_MIGRATIONS: "true"
+      ALLOW_ENABLE_WAIT_RESULT: "true"
     ports:
       - "2360:2358"
     volumes:

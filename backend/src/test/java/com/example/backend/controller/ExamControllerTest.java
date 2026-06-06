@@ -780,8 +780,8 @@ class ExamControllerTest {
         @DisplayName("获取考试学生列表 - 成功")
         void getExamStudents_shouldSucceed() {
             securityUtilMock.when(SecurityUtil::currentUserOrThrow).thenReturn(teacherDetails);
-            UserResponse u1 = new UserResponse(10L, "student1", Role.STUDENT, "张三", "2024001", "z@test.com");
-            UserResponse u2 = new UserResponse(11L, "student2", Role.STUDENT, "李四", "2024002", "l@test.com");
+            UserResponse u1 = new UserResponse(10L, "student1", Role.STUDENT, "张三", "2024001", "z@test.com", null, null, 1);
+            UserResponse u2 = new UserResponse(11L, "student2", Role.STUDENT, "李四", "2024002", "l@test.com", null, null, 1);
             when(examService.getExamStudents(teacherDetails, EXAM_ID)).thenReturn(List.of(u1, u2));
 
             Result<List<UserResponse>> result = examController.getExamStudents(EXAM_ID);

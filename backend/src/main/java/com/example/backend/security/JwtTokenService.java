@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Date;
+import java.util.UUID;
 
 @Service
 public class JwtTokenService {
@@ -36,6 +37,7 @@ public class JwtTokenService {
         Instant now = Instant.now();
         Instant expiry = now.plusSeconds(jwtProperties.getExpirationSeconds());
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(username)
                 .claim("uid", userId)
                 .claim("role", role.getValue())

@@ -19,6 +19,7 @@ import java.util.Date;
 
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String PASSWORD_CHANGED_KEY = "user:password:changed:";
+    private static final String KICKED_KEY_PREFIX = "user:session:kicked:";
     private final JwtTokenService jwtTokenService;
     private final ExamUserDetailsService userDetailsService;
     private final TokenBlacklistService tokenBlacklistService;
@@ -45,6 +46,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (tokenBlacklistService.isBlacklisted(token)) {
                     SecurityContextHolder.clearContext();
                 } else if (isTokenRevokedByPasswordChange(claims)) {
+                    SecurityContextHolder.clearContext();
+                } else if (isTokenRevokedByKick(claims)) {
                     SecurityContextHolder.clearContext();
                 } else {
                     String username = claims.getSubject();
@@ -103,5 +106,37 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return false;
         }
         return issuedAt.getTime() < changedAt;
+    }
+
+    private boolean isTokenRevokedByKick(Claims claims) {
+        Object uidObj = claims.get("uid");
+        if (uidObj == null) {
+            return false;
+        }
+        Long userId;
+        if (uidObj instanceof Number) {
+            userId = ((Number) uidObj).longValue();
+        } else {
+            try {
+                userId = Long.parseLong(uidObj.toString());
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+        Object kickedAtObj = redisTemplate.opsForValue().get(KICKED_KEY_PREFIX + userId);
+        if (kickedAtObj == null) {
+            return false;
+        }
+        long kickedAt;
+        try {
+            kickedAt = Long.parseLong(kickedAtObj.toString());
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        Date issuedAt = claims.getIssuedAt();
+        if (issuedAt == null) {
+            return false;
+        }
+        return issuedAt.getTime() < kickedAt;
     }
 }

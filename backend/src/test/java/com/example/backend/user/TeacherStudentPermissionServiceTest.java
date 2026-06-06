@@ -100,7 +100,7 @@ class TeacherStudentPermissionServiceTest {
     }
 
     private UserResponse buildUserResponse(Long id, String username) {
-        return new UserResponse(id, username, Role.STUDENT, "姓名" + id, null, null);
+        return new UserResponse(id, username, Role.STUDENT, "姓名" + id, null, null, null, null, 1);
     }
 
     private ExamUser buildExamUser(Long id, String username) {

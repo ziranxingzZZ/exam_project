@@ -165,7 +165,7 @@ class ClassStudentImportServiceTest {
 
             when(userService.getByUsername("newstu")).thenThrow(new RuntimeException("用户不存在"));
 
-            UserResponse userResp = new UserResponse(20L, "newstu", Role.STUDENT, "新学生", null, "new@test.com");
+            UserResponse userResp = new UserResponse(20L, "newstu", Role.STUDENT, "新学生", null, "new@test.com", null, null, 1);
             when(userService.createUser(any(CreateUserRequest.class))).thenReturn(userResp);
             ExamUser newStudent = buildStudent(20L, "newstu", "新学生");
             when(userService.getByIdOrThrow(20L)).thenReturn(newStudent);
@@ -210,7 +210,7 @@ class ClassStudentImportServiceTest {
 
             when(userService.getByUsername("newstu")).thenThrow(new RuntimeException("用户不存在"));
 
-            UserResponse userResp = new UserResponse(20L, "newstu", Role.STUDENT, "新学生", null, null);
+            UserResponse userResp = new UserResponse(20L, "newstu", Role.STUDENT, "新学生", null, null, null, null, 1);
             when(userService.createUser(any(CreateUserRequest.class))).thenReturn(userResp);
             ExamUser newStudent = buildStudent(20L, "newstu", "新学生");
             when(userService.getByIdOrThrow(20L)).thenReturn(newStudent);

@@ -54,7 +54,7 @@ class AuthControllerTest {
         @DisplayName("正常注册 - 返回成功及用户信息")
         void register_happyPath_returnsSuccess() {
             RegisterRequest request = new RegisterRequest("testuser", "abc123", "张三", "2024001", "test@example.com", "STUDENT");
-            UserResponse userResponse = new UserResponse(1L, "testuser", Role.STUDENT, "张三", "2024001", "test@example.com");
+            UserResponse userResponse = new UserResponse(1L, "testuser", Role.STUDENT, "张三", "2024001", "test@example.com", null, null, 1);
 
             when(userService.register(request)).thenReturn(userResponse);
 
@@ -104,7 +104,7 @@ class AuthControllerTest {
         @DisplayName("正常登录 - 返回token和用户信息")
         void login_happyPath_returnsTokenAndUser() {
             LoginRequest request = new LoginRequest("testuser", "abc123");
-            UserResponse userResponse = new UserResponse(1L, "testuser", Role.STUDENT, "张三", "2024001", "test@example.com");
+            UserResponse userResponse = new UserResponse(1L, "testuser", Role.STUDENT, "张三", "2024001", "test@example.com", null, null, 1);
             LoginResponse loginResponse = new LoginResponse("jwt-token-xxx", userResponse);
 
             when(userService.login(request, httpServletRequest)).thenReturn(loginResponse);
