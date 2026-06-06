@@ -5,6 +5,7 @@ import com.example.backend.common.GlobalExceptionHandler;
 import com.example.backend.common.PageResult;
 import com.example.backend.homework.*;
 import com.example.backend.homework.dto.*;
+import com.example.backend.mapper.HomeworkResultMapper;
 import com.example.backend.security.ExamUserDetails;
 import com.example.backend.user.Role;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,6 +45,9 @@ class HomeworkControllerTest {
     @Mock
     private HomeworkService homeworkService;
 
+    @Mock
+    private HomeworkResultMapper homeworkResultMapper;
+
     private ObjectMapper objectMapper;
     private HomeworkController controller;
     private MockMvc mockMvc;
@@ -58,7 +62,7 @@ class HomeworkControllerTest {
         objectMapper.registerModule(new JavaTimeModule());
         objectMapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
 
-        controller = new HomeworkController(homeworkService, objectMapper);
+        controller = new HomeworkController(homeworkService, homeworkResultMapper, objectMapper);
 
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();

@@ -17,14 +17,14 @@
       <el-col :span="16">
         <el-card>
           <template #header>修改个人信息</template>
-          <el-form :model="form" label-width="100px" @submit.prevent="handleUpdate">
+          <el-form :model="form" :rules="formRules" ref="formRef" label-width="100px" @submit.prevent="handleUpdate">
             <el-form-item label="姓名">
               <el-input v-model="form.realName" placeholder="请输入真实姓名" />
             </el-form-item>
             <el-form-item label="学号/工号">
               <el-input v-model="form.studentNumber" placeholder="请输入学号或工号" />
             </el-form-item>
-            <el-form-item label="邮箱">
+            <el-form-item label="邮箱" prop="email">
               <el-input v-model="form.email" placeholder="请输入邮箱" />
             </el-form-item>
             <el-form-item>
@@ -72,6 +72,13 @@ const roleLabel = computed(() => {
 })
 
 const form = reactive({ realName: '', studentNumber: '', email: '' })
+const formRef = ref(null)
+const formRules = reactive({
+  email: [
+    { required: true, message: '请输入邮箱', trigger: 'blur' },
+    { type: 'email', message: '请输入正确的邮箱格式', trigger: 'blur' }
+  ]
+})
 const passwordForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
 
 const loadProfile = async () => {
@@ -87,6 +94,13 @@ const loadProfile = async () => {
 }
 
 const handleUpdate = async () => {
+  if (formRef.value) {
+    try {
+      await formRef.value.validate()
+    } catch {
+      return
+    }
+  }
   loading.value = true
   try {
     await userAPI.updateMe({ realName: form.realName, studentNumber: form.studentNumber, email: form.email })

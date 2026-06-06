@@ -249,7 +249,7 @@ class SecurityTest {
                 HomeworkService hwService = new HomeworkService(
                         homeworkMapper, null, null, null, null, null,
                         null, null, null, null, null,
-                        null, null, null, null, null);
+                        null, null, null, null, null, null);
                 IllegalStateException ex = assertThrows(IllegalStateException.class,
                         () -> hwService.publish(studentA, 1L));
                 assertEquals("无权限", ex.getMessage());

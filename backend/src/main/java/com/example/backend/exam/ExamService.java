@@ -133,10 +133,27 @@ public class ExamService {
     public List<Exam> listForActor(ExamUserDetails actor) {
         QueryWrapper<Exam> qw = new QueryWrapper<Exam>().eq("deleted", 0);
         if (actor.getRole() == Role.STUDENT) {
+            // 直接授权的考试
             List<Long> examIds = examStudentMapper.selectList(new QueryWrapper<ExamStudent>().eq("student_id", actor.getUserId()))
                     .stream()
                     .map(ExamStudent::getExamId)
-                    .toList();
+                    .collect(Collectors.toList());
+
+            // 通过班级间接授权的考试
+            List<Long> classIds = classStudentMapper.selectList(
+                    new QueryWrapper<ClassStudent>().eq("student_id", actor.getUserId()))
+                    .stream().map(ClassStudent::getClassId).toList();
+            if (!classIds.isEmpty()) {
+                List<Long> classExamIds = examClassMapper.selectList(
+                        new QueryWrapper<ExamClass>().in("class_id", classIds))
+                        .stream().map(ExamClass::getExamId).toList();
+                for (Long eid : classExamIds) {
+                    if (!examIds.contains(eid)) {
+                        examIds.add(eid);
+                    }
+                }
+            }
+
             if (examIds.isEmpty()) {
                 return List.of();
             }
@@ -160,8 +177,25 @@ public class ExamService {
             qw.eq("status", status);
         }
         if (actor.getRole() == Role.STUDENT) {
+            // 直接授权的考试
             List<Long> examIds = examStudentMapper.selectList(new QueryWrapper<ExamStudent>().eq("student_id", actor.getUserId()))
-                    .stream().map(ExamStudent::getExamId).toList();
+                    .stream().map(ExamStudent::getExamId).collect(Collectors.toList());
+
+            // 通过班级间接授权的考试
+            List<Long> classIds = classStudentMapper.selectList(
+                    new QueryWrapper<ClassStudent>().eq("student_id", actor.getUserId()))
+                    .stream().map(ClassStudent::getClassId).toList();
+            if (!classIds.isEmpty()) {
+                List<Long> classExamIds = examClassMapper.selectList(
+                        new QueryWrapper<ExamClass>().in("class_id", classIds))
+                        .stream().map(ExamClass::getExamId).toList();
+                for (Long eid : classExamIds) {
+                    if (!examIds.contains(eid)) {
+                        examIds.add(eid);
+                    }
+                }
+            }
+
             if (examIds.isEmpty()) {
                 return PageResult.ok(List.of(), 0, page, size);
             }
@@ -229,25 +263,51 @@ public class ExamService {
         if (exam.getPublished() != null && exam.getPublished() == 1) {
             throw new IllegalStateException("已发布试卷不可修改班级范围");
         }
+
+        // 1. 更新班级关联（先删后增）
         examClassMapper.delete(new QueryWrapper<ExamClass>().eq("exam_id", examId));
-        examStudentMapper.delete(new QueryWrapper<ExamStudent>().eq("exam_id", examId));
         for (Long classId : classIds) {
             ExamClass ec = new ExamClass();
             ec.setExamId(examId);
             ec.setClassId(classId);
             examClassMapper.insert(ec);
+        }
 
+        // 2. 收集所有班级的学生ID
+        List<Long> classStudentIds = new ArrayList<>();
+        for (Long classId : classIds) {
             List<ClassStudent> classStudents = classStudentMapper.selectList(
                     new QueryWrapper<ClassStudent>().eq("class_id", classId));
             for (ClassStudent cs : classStudents) {
-                long exists = examStudentMapper.selectCount(
-                        new QueryWrapper<ExamStudent>().eq("exam_id", examId).eq("student_id", cs.getStudentId()));
-                if (exists == 0) {
-                    ExamStudent es = new ExamStudent();
-                    es.setExamId(examId);
-                    es.setStudentId(cs.getStudentId());
-                    examStudentMapper.insert(es);
+                if (!classStudentIds.contains(cs.getStudentId())) {
+                    classStudentIds.add(cs.getStudentId());
                 }
+            }
+        }
+
+        // 3. 获取当前已授权的学生，区分手动添加和班级关联的
+        List<ExamStudent> currentStudents = examStudentMapper.selectList(
+                new QueryWrapper<ExamStudent>().eq("exam_id", examId));
+        List<Long> currentStudentIds = currentStudents.stream()
+                .map(ExamStudent::getStudentId).collect(Collectors.toList());
+
+        // 4. 删除不再属于任何关联班级的学生（但保留可能是手动添加的）
+        // 策略：只删除不在新班级学生列表中的、且之前是通过班级添加的学生
+        // 简化策略：删除不在新班级学生列表中的学生，然后重新添加班级学生
+        // 但为了保留手动添加的学生，我们只删除"之前在班级中但现在不在"的学生
+        for (ExamStudent es : currentStudents) {
+            if (!classStudentIds.contains(es.getStudentId())) {
+                // 这个学生不在新班级列表中，保留（可能是手动添加的）
+            }
+        }
+
+        // 5. 添加班级中还没有授权的学生
+        for (Long studentId : classStudentIds) {
+            if (!currentStudentIds.contains(studentId)) {
+                ExamStudent es = new ExamStudent();
+                es.setExamId(examId);
+                es.setStudentId(studentId);
+                examStudentMapper.insert(es);
             }
         }
     }
@@ -521,6 +581,27 @@ public class ExamService {
         Exam exam = examMapper.selectById(examId);
         if (exam == null || (exam.getDeleted() != null && exam.getDeleted() == 1)) {
             throw new IllegalArgumentException("试卷不存在");
+        }
+        cacheService.putExam(exam);
+        return exam;
+    }
+
+    /**
+     * 与 getByIdOrThrow 不同的"软取"：考试不存在或已删除时返回 null 而非抛异常。
+     * 用于成绩列表等可以容忍部分脏数据的场景。
+     */
+    public Exam getByIdOrNull(Long examId) {
+        if (examId == null) return null;
+        Exam cached = cacheService.getExam(examId);
+        if (cached != null) {
+            if (cached.getDeleted() != null && cached.getDeleted() == 1) {
+                return null;
+            }
+            return cached;
+        }
+        Exam exam = examMapper.selectById(examId);
+        if (exam == null || (exam.getDeleted() != null && exam.getDeleted() == 1)) {
+            return null;
         }
         cacheService.putExam(exam);
         return exam;

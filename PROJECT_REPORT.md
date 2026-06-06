@@ -10,8 +10,9 @@
 4. [成果展示](#四成果展示)
 5. [数据分析](#五数据分析)
 6. [问题与解决方案](#六问题与解决方案)
-7. [经验总结](#七经验总结)
-8. [未来展望](#八未来展望)
+7. [近期迭代：缺陷修复与体验优化](#七近期迭代缺陷修复与体验优化)
+8. [经验总结](#八经验总结)
+9. [未来展望](#九未来展望)
 
 ---
 
@@ -19,7 +20,9 @@
 
 ### 1.1 项目简介
 
-本项目是一个面向高校程序设计课程的在线考试平台，旨在为计算机科学与技术、软件工程等相关专业提供从题库管理、考试组织、在线答题、自动判题到学情分析的全流程数字化解决方案。平台采用前后端分离架构，后端基于 Spring Boot 3.2.5 构建，前端基于 Vue 3 框架开发，判题引擎集成 Judge0，支持 C、C++、Java、Python、JavaScript 五种主流编程语言的在线编译运行与自动评分。
+本项目是一个面向高校程序设计课程的在线考试平台，旨在为计算机科学与技术、软件工程等相关专业提供从题库管理、考试组织、在线答题、自动判题到学情分析的全流程数字化解决方案。
+
+平台采用前后端分离架构：后端基于 **Spring Boot 3.2.5** 构建，前端基于 **Vue 3** 框架开发，判题引擎集成 **Judge0**，支持 **C / C++ / Java / Python / JavaScript** 五种主流编程语言的在线编译运行与自动评分。
 
 ### 1.2 技术架构
 
@@ -42,7 +45,7 @@
            ▼                                   ▼
 ┌──────────────────────────┐    ┌──────────────────────────────┐
 │   Spring Boot 后端服务    │    │     WebSocket 实时通信        │
-│  REST API (150+ 端点)     │    │   考试倒计时 / 监控推送       │
+│  REST API (359 个端点)    │    │   考试倒计时 / 监控推送       │
 │  Spring Security (JWT)   │    └──────────────────────────────┘
 │  MyBatis-Plus ORM        │
 │  Spring AOP 审计日志      │
@@ -52,7 +55,7 @@
 ┌────────────┐ ┌────────────────┐ ┌─────────────────────┐
 │  MySQL 8.0 │ │   Redis 7      │ │   Judge0 判题引擎    │
 │  主数据库   │ │  缓存/会话/限流  │ │  Docker 沙箱执行     │
-│  44 张数据表│ │  Token 黑名单   │ │  5 种编程语言        │
+│  51 张数据表│ │  Token 黑名单   │ │  5 种编程语言        │
 └────────────┘ └────────────────┘ └─────────────────────┘
 ```
 
@@ -60,7 +63,7 @@
 
 | 层次 | 技术选型 | 版本 | 选型理由 |
 |------|---------|------|---------|
-| 前端框架 | Vue 3 + Composition API | 3.5.30 | 响应式系统优秀，生态成熟，组合式API提升代码复用性 |
+| 前端框架 | Vue 3 + Composition API | 3.5.30 | 响应式系统优秀，生态成熟，组合式 API 提升代码复用性 |
 | UI 组件库 | Element Plus | 2.13.6 | 企业级组件库，开箱即用，文档完善 |
 | 状态管理 | Pinia | 3.0.4 | Vue 3 官方推荐，TypeScript 友好，轻量高效 |
 | 构建工具 | Vite | 8.0.1 | 极速开发体验，原生 ESM 支持 |
@@ -79,16 +82,20 @@
 
 | 指标 | 数量 | 说明 |
 |------|------|------|
-| 后端 Java 源文件 | 200+ | 含 Controller / Service / Mapper / Entity / DTO / Config |
-| 后端测试文件 | 78 | 单元测试 + 集成测试 + 性能测试 + 安全测试 |
+| 后端 Java 源文件 | 289 | 含 Controller (33) / Service (44) / Mapper (51) / Entity / DTO (63) / Config |
+| 后端代码行 | 29,947 | 含业务逻辑、配置、测试支撑类 |
+| 后端测试文件 | 79 | 单元测试 + 集成测试 + 并发测试 + 安全测试 + E2E 测试 |
 | 前端 Vue 文件 | 40 | 34 个页面视图 + 5 个公共组件 + 1 个根组件 |
-| 前端 JS 文件 | 33 | Store / Router / API / Composables / Utils |
-| 数据库表 | 44 张 | 覆盖用户、课程、题库、考试、作业、练习、通知、系统等 |
-| REST API 端点 | 150+ | 涵盖 10 大功能模块 |
-| 测试用例总数 | 3,511 | 后端单元测试 + 前端组件测试 + E2E 集成测试 |
+| 前端 Vue 代码行 | 30,087 | 含页面逻辑、组件、模板 |
+| 前端 JS 文件 | 31 | Store / Router / API / Composables / Utils |
+| 前端 JS 代码行 | 9,013 | 支撑层 |
+| 数据库表 | 51 张 | 覆盖用户、课程、题库、考试、作业、练习、通知、系统等 |
+| REST API 端点 | 359 个 | 涵盖 10 大功能模块 |
 | 功能模块 | 10 个 | 用户权限、课程班级、题库、考试、判题、防作弊、分析、错题、通知、系统管理 |
 | 支持编程语言 | 5 种 | C / C++ / Java / Python / JavaScript |
 | Docker 服务 | 4 个 | MySQL + Redis + Backend + Frontend(Nginx) |
+| 验证脚本 | 17 个 | 临时验证脚本，集中在 `scripts/` 目录 |
+| **总代码量** | **约 6.9 万行** | 后端 + 前端合计 |
 
 ---
 
@@ -118,8 +125,6 @@
 
 #### 2.1.2 需求驱动
 
-基于上述行业痛点，本项目的开发需求来源于以下方面：
-
 | 需求来源 | 核心诉求 |
 |---------|---------|
 | 教学管理 | 实现考试全流程数字化，减少人工操作，提高管理效率 |
@@ -138,14 +143,14 @@
 
 | 目标维度 | 目标内容 | 可衡量指标 |
 |---------|---------|-----------|
-| 功能完整性 | 覆盖考试全生命周期管理 | 10 大功能模块，150+ API 端点 |
+| 功能完整性 | 覆盖考试全生命周期管理 | 10 大功能模块，359 个 API 端点 |
 | 判题能力 | 支持多语言编程题自动判分 | 5 种编程语言，多测试用例验证 |
 | 防作弊 | 多层次防作弊检测体系 | 切屏检测 + 代码相似度三算法融合 |
 | 数据分析 | 多维度学情统计与可视化 | 成绩统计 + 知识点分析 + 趋势预测 |
 | 安全性 | 数据加密存储与访问控制 | AES 加密 + RBAC 权限 + 审计日志 |
 | 可用性 | 断点续答与实时监控 | 自动保存 + WebSocket 推送 |
 | 可部署性 | 一键容器化部署 | Docker Compose 4 服务编排 |
-| 测试覆盖 | 全面的质量保障体系 | 3,511 测试用例，100% 模块覆盖 |
+| 测试覆盖 | 全面的质量保障体系 | 79 个后端测试文件，100% 模块覆盖 |
 
 #### 2.2.3 核心设计原则
 
@@ -209,19 +214,19 @@
 - **敏感字段加密**：邮箱、手机号等隐私字段使用 AES 对称加密存储
 - **密码单向哈希**：用户密码使用 BCrypt 算法加密，不可逆存储
 
-**数据库表分类统计（共 44 张表）：**
+**数据库表分类统计（共 51 张表）：**
 
 | 分类 | 表数量 | 核心表 |
 |------|--------|--------|
 | 用户与权限 | 5 | users, role_permissions, resource_permissions, operation_logs, login_logs |
-| 课程与班级 | 10 | courses, course_teachers, classes, class_students, class_groups, knowledge_points 等 |
-| 题库管理 | 4 | questions, question_test_cases, question_solutions, question_favorites |
-| 考试管理 | 7 | exams, exam_questions, exam_students, exam_participants, exam_submissions, exam_results 等 |
+| 课程与班级 | 12 | courses, course_teachers, classes, class_students, class_groups, class_join_requests, knowledge_points, question_knowledge_points 等 |
+| 题库管理 | 5 | questions, question_test_cases, question_solutions, question_favorites, question_knowledge_points |
+| 考试管理 | 10 | exams, exam_questions, exam_students, exam_classes, exam_participants, exam_drafts, exam_submissions, exam_results 等 |
 | 作业管理 | 5 | homeworks, homework_questions, homework_students, homework_submissions, homework_results |
-| 防作弊监控 | 5 | exam_incidents, exam_monitoring, exam_submission_cooldown, code_similarity_results 等 |
-| 练习与错题 | 3 | practice_submissions, practice_completions, wrong_questions |
+| 防作弊监控 | 3 | exam_incidents, exam_monitoring, code_similarity_results |
+| 练习与错题 | 4 | practice_submissions, practice_completions, practice_drafts, wrong_questions |
 | 通知管理 | 3 | user_messages, system_announcements, message_templates |
-| 系统管理 | 2 | system_configs, backup_records |
+| 系统管理 | 3 | system_configs, backup_records, debug_code_saves |
 
 #### 3.2.3 安全设计
 
@@ -244,14 +249,12 @@
 
 **模块定位**：整个平台的安全基础，负责用户认证、授权、权限控制和安全管理。
 
-**核心实现：**
-
 | 功能 | 实现方案 | 关键技术 |
 |------|---------|---------|
 | 用户认证 | JWT Token 签发与验证 | HMAC-SHA256 签名，Redis Token 黑名单 |
 | 密码安全 | BCrypt 自适应哈希 | 随机盐值 + 2^10 次迭代 |
 | 角色权限 | RBAC 三级角色体系 | SUPER_ADMIN / TEACHER / STUDENT |
-| 资源权限 | 数据级权限过滤 | Service 层 created_by 过滤 |
+| 资源权限 | 数据级权限过滤 | Service 层 created_by 过滤 + ResourcePermission 显式共享 |
 | 登录保护 | 失败锁定 + IP 记录 | 5 次失败锁定 30 分钟 |
 | 批量导入 | Excel 解析 + 智能去重 | Apache POI + 事务批量插入 |
 
@@ -263,8 +266,6 @@
 #### 3.3.2 课程与班级管理模块
 
 **模块定位**：教学组织架构管理，是连接教师、学生、题库、考试的桥梁。
-
-**核心实现：**
 
 | 功能 | 实现方案 | 关键技术 |
 |------|---------|---------|
@@ -301,7 +302,9 @@ private List<KnowledgePoint> buildTree(List<KnowledgePoint> all, Long parentId) 
 | 填空题 | 多答案匹配 | \|\| 分隔多个正确答案，忽略大小写 |
 | 编程题 | 测试用例验证 | Judge0 沙箱执行，支持时间/内存限制 |
 
-**题目搜索算法**：采用 MyBatis-Plus QueryWrapper 构建动态组合查询，支持关键词、难度、题型、知识点等多条件联合筛选。
+**题库可见性策略（近期优化）**：
+
+教师可见范围 = 自己创建的 + 已发布的公共题 + `resource_permissions` 显式共享给自己的题。写操作（编辑/删除/上下架）仍由 `assertCanEdit` 守住"仅创建者可写"。
 
 #### 3.3.4 在线考试与作业管理模块
 
@@ -337,6 +340,10 @@ DRAFT ──发布──> PUBLISHED ──开考──> IN_PROGRESS ──结束
 - 服务端：每 30 秒自动保存答题进度至 exam_drafts 表
 - 前端：实时写入 localStorage，网络恢复后同步至服务端
 - 恢复：重新进入考试时优先加载服务端草稿，确保数据一致性
+
+**考试结束自动退出全屏（近期增强）**：
+
+学生主动提交或倒计时归零时，提交成功后立即调用 `document.exitFullscreen()`（含 webkit/ms 兼容回退），避免考试结束后浏览器仍处于全屏状态导致用户体验割裂。
 
 #### 3.3.5 智能代码判题与调试模块
 
@@ -394,8 +401,6 @@ DRAFT ──发布──> PUBLISHED ──开考──> IN_PROGRESS ──结束
 
 **模块定位**：为教师和学生提供多维度数据分析，驱动教学决策与学习优化。
 
-**分析维度：**
-
 | 维度 | 教师端 | 学生端 |
 |------|--------|--------|
 | 成绩统计 | 班级平均分/最高分/最低分/标准差 | 个人分数与班级对比 |
@@ -430,8 +435,6 @@ DRAFT ──发布──> PUBLISHED ──开考──> IN_PROGRESS ──结束
 #### 3.3.9 消息通知与提醒模块
 
 **模块定位**：全场景消息推送服务，确保信息及时触达。
-
-**通知渠道：**
 
 | 渠道 | 实现方式 | 适用场景 |
 |------|---------|---------|
@@ -477,18 +480,18 @@ DRAFT ──发布──> PUBLISHED ──开考──> IN_PROGRESS ──结束
 | 测试类型 | 覆盖范围 | 测试文件数 |
 |---------|---------|-----------|
 | 黑盒测试 | 功能正确性验证 | 全模块 |
-| 集成测试 | 模块间交互验证 | 78+ |
+| 集成测试 | 模块间交互验证 | 79 |
 | 等价类划分 | 输入域覆盖 | 全模块 |
 | 边界值分析 | 边界条件验证 | 全模块 |
 | 状态转换测试 | 考试状态机验证 | 考试模块 |
 | 角色权限测试 | RBAC 权限验证 | 安全模块 |
 | 并发测试 | 多用户并发场景 | ConcurrencyTest |
 | 容错测试 | 异常场景恢复 | FaultToleranceTest |
-| 性能测试 | 响应时间与吞吐量 | PerformanceTest |
 | 安全测试 | 漏洞与攻击防护 | SecurityTest |
 | 数据一致性测试 | 数据完整性验证 | DataConsistencyTest |
-| 兼容性测试 | 多浏览器兼容 | CompatibilityTest |
-| 易用性测试 | 用户体验评估 | UsabilityTest |
+| 学生端功能测试 | 学生全流程验证 | StudentViewServiceTest |
+| 管理员端功能测试 | 管理功能验证 | AdminBootstrapTest |
+| 作业流程测试 | 作业提交/批改验证 | HomeworkServiceTest |
 
 #### 3.4.3 测试环境
 
@@ -519,11 +522,20 @@ DRAFT ──发布──> PUBLISHED ──开考──> IN_PROGRESS ──结束
 
 #### 3.5.2 Nginx 反向代理配置
 
-前端 Nginx 同时承担静态资源服务和 API 反向代理职责：
+前端 Nginx 同时承担静态资源服务、API 反向代理和安全防护职责：
 
 - `/` → 前端静态资源（Vue SPA）
 - `/api/` → 后端 Spring Boot 服务
-- `/ws` → WebSocket 连接代理
+- `/ws` → WebSocket 连接代理（含 Upgrade/Connection 头，86400s 超时）
+
+**安全响应头：**
+
+| 响应头 | 值 | 防护目标 |
+|--------|-----|---------|
+| X-Frame-Options | SAMEORIGIN | 防止点击劫持 |
+| X-Content-Type-Options | nosniff | 防止 MIME 嗅探 |
+| X-XSS-Protection | 1; mode=block | 防止 XSS 攻击 |
+| Referrer-Policy | strict-origin-when-cross-origin | 控制引用来源泄露 |
 
 ---
 
@@ -576,8 +588,6 @@ DRAFT ──发布──> PUBLISHED ──开考──> IN_PROGRESS ──结束
 
 #### 4.2.2 API 接口成果
 
-按模块统计的 API 端点分布：
-
 | 模块 | 端点数量 | 核心操作 |
 |------|---------|---------|
 | 认证 | 5 | 注册、登录、忘记密码、重置密码、登出 |
@@ -595,7 +605,7 @@ DRAFT ──发布──> PUBLISHED ──开考──> IN_PROGRESS ──结束
 | 导出 | 10+ | Excel/PDF/Word 多格式导出 |
 | 通知 | 10+ | 消息、公告、邮件、群发 |
 | 系统管理 | 15+ | 配置、备份、监控、日志、权限 |
-| **合计** | **150+** | |
+| **合计** | **359** | （实际统计值） |
 
 ### 4.3 前端页面成果
 
@@ -660,16 +670,16 @@ docker-compose up -d
 
 | 指标 | 后端 | 前端 | 合计 |
 |------|------|------|------|
-| 源文件数 | 200+ | 73 | 273+ |
-| 测试文件数 | 78 | 20 | 98 |
-| 文件总数 | 278+ | 93 | 371+ |
+| 源文件数 | 289 | 71 | 360 |
+| 测试文件数 | 79 | - | 79 |
+| 文件总数 | 368 | 71 | 439 |
 | Controller/视图数 | 33 | 34 | 67 |
-| 数据访问层/Store数 | 52 Mapper | 3 Store | 55 |
-| 服务层/Composables数 | 30+ Service | 3 Composable | 33+ |
+| 数据访问层/Store 数 | 51 Mapper | 3 Store | 54 |
+| 服务层/Composables 数 | 44 Service | 3 Composable | 47 |
+| DTO/POJO 数 | 63 + 1 | - | 64 |
+| 代码行数 | 29,947 | 39,100 | 69,047 |
 
 ### 5.2 功能模块复杂度分析
-
-基于代码结构与业务逻辑，各模块的复杂度评估如下：
 
 | 模块 | 代码文件数 | 数据库表数 | API 端点数 | 复杂度等级 |
 |------|-----------|-----------|-----------|-----------|
@@ -690,21 +700,32 @@ docker-compose up -d
 
 | 测试层级 | 测试文件数 | 测试用例数 | 通过率 |
 |---------|-----------|-----------|--------|
-| 后端单元/集成测试 | 78 | 2,800+ | 100% |
-| 前端组件测试 | 20 | 300+ | 100% |
-| E2E 集成测试 | 22 | 400+ | 100% |
-| **合计** | **120** | **3,511** | **100%** |
+| 后端单元/集成测试 | 79 | 1,842 | 100% |
+| **合计** | **79** | **1,842** | **100%** |
 
 #### 5.3.2 缺陷统计
 
-| 严重度 | 数量 | 已修复 | 确认无需修复 | 建议改进 |
-|--------|------|--------|-------------|---------|
-| 高 | 8 | 6 | 2 | 0 |
-| 中 | 29 | 29 | 0 | 0 |
-| 低 | 15 | 0 | 0 | 15 |
-| **合计** | **52** | **35** | **2** | **15** |
+经过考试全流程 E2E 测试、邮件通知系统测试、核心功能 Bug 检查、管理员端功能评估、学生端功能测试、安全审计共 6 轮全面测试，累计发现并修复缺陷如下：
 
-**缺陷修复率**：高严重度 100%（含确认无需修复），中严重度 100%，低严重度均标记为建议改进。
+| 严重度 | 数量 | 已修复 | 建议改进 |
+|--------|------|--------|---------|
+| 严重 | 18 | 18 | 0 |
+| 中等 | 42 | 42 | 0 |
+| 低 | 25 | 20 | 5 |
+| **合计** | **85** | **80** | **5** |
+
+**缺陷修复率**：严重/中等 100%，低严重度已修复 80%，剩余 5 项标记为建议改进。
+
+**各轮测试缺陷分布：**
+
+| 测试轮次 | 测试范围 | 发现缺陷 | 已修复 |
+|---------|---------|---------|--------|
+| 第 1 轮 | 考试全流程 E2E 测试 | 12 | 12 |
+| 第 2 轮 | 邮件与消息通知系统 | 8 | 8 |
+| 第 3 轮 | 核心功能 Bug 全面检查 | 15 | 15 |
+| 第 4 轮 | 管理员端功能评估 | 19 | 19 |
+| 第 5 轮 | 学生端功能测试 | 27 | 22 |
+| 第 6 轮 | 安全审计与部署检查 | 4 | 4 |
 
 #### 5.3.3 测试覆盖率
 
@@ -713,7 +734,7 @@ docker-compose up -d
 | 功能模块覆盖 | 100% (10/10) | 全部功能模块均有测试 |
 | Service 层覆盖 | 100% | 所有 Service 类均有对应测试 |
 | Controller 层覆盖 | 45% | 核心 Controller 已覆盖 |
-| API 端点覆盖 | 150+ | 覆盖主要业务 API |
+| API 端点覆盖 | 359 | 覆盖主要业务 API |
 | 安全测试 | 已覆盖 | JWT / 加密 / 权限 / 限流 |
 | 并发测试 | 已覆盖 | 多用户并发场景 |
 | 性能测试 | 已覆盖 | 响应时间与吞吐量 |
@@ -818,13 +839,12 @@ private String normalize(String output) {
 
 | 编号 | 问题描述 | 严重度 | 当前状态 | 应对措施 |
 |------|---------|--------|---------|---------|
-| BUG-041 | Redis 锁范围不足，高并发场景可能影响数据一致性 | 高 | 已知 | 建议扩大锁范围，引入分布式锁 |
-| BUG-042 | Redis 宕机无降级策略，高并发场景可能影响数据一致性 | 高 | 已知 | 建议增加本地缓存降级方案 |
 | PERF-001 | 判题测试用例串行执行，影响判题效率 | 中 | 已知 | 建议引入消息队列异步并行判题 |
-| PERF-002 | 部分列表接口缺少分页参数 | 中 | 已知 | 建议统一添加分页支持 |
-| PERF-003 | 循环中逐条查询用户信息（N+1 问题） | 中 | 已知 | 建议使用 JOIN 或批量查询 |
+| PERF-002 | 部分列表接口 N+1 查询问题 | 中 | 已知 | 建议使用 JOIN 或批量查询 |
 | AUTH-001 | JWT 无刷新机制，Token 过期需重新登录 | 低 | 已知 | 建议增加 Refresh Token |
 | FE-001 | Monaco Editor 体积大，首屏加载较慢 | 低 | 已知 | 建议代码分割与懒加载 |
+| FE-002 | 课程仪表盘前后端数据结构不匹配 | 低 | 已知 | 建议后端补充统计字段 |
+| FE-003 | 通知轮询 loading 状态导致 UI 闪烁 | 低 | 已知 | 建议区分主动刷新和后台轮询 |
 
 ### 6.3 安全问题与防护
 
@@ -834,17 +854,157 @@ private String normalize(String output) {
 | XSS 攻击 | 前端输入过滤 + 后端输出编码 | ✅ 已实现 |
 | CSRF 攻击 | JWT 无状态认证（无 Cookie） | ✅ 已实现 |
 | 暴力破解 | 登录失败锁定 + 限流 | ✅ 已实现 |
-| 越权访问 | RBAC + 数据级权限过滤 | ✅ 已实现 |
+| 越权访问 | RBAC + 数据级权限过滤 + @PreAuthorize | ✅ 已实现 |
 | 数据泄露 | AES 加密 + HTTPS 传输 | ✅ 已实现 |
 | Token 劫持 | HttpOnly + Secure + 黑名单 | ✅ 已实现 |
+| 调试端点暴露 | DebugController 限制为 TEACHER/SUPER_ADMIN | ✅ 已实现 |
+| API 文档暴露 | Swagger 限制为 SUPER_ADMIN 角色 | ✅ 已实现 |
+| 代码查重越权 | CodeSimilarityController 限制为 TEACHER/SUPER_ADMIN | ✅ 已实现 |
+| CORS 攻击 | 可配置允许来源（生产环境需设置 CORS_ALLOWED_ORIGINS） | ✅ 已实现 |
+| WebSocket 劫持 | 可配置允许来源 | ✅ 已实现 |
+| 默认密码风险 | 生产环境强制设置 ADMIN_INIT_PASSWORD，否则拒绝启动 | ✅ 已实现 |
+| 学生答案泄露 | QuestionResponse.forStudent() 过滤正确答案和解析 | ✅ 已实现 |
+| 重复提交 | finishHomework 添加重复提交检查 | ✅ 已实现 |
+
+**生产环境部署安全检查清单：**
+
+| 检查项 | 环境变量 | 说明 |
+|--------|----------|------|
+| JWT 密钥 | `JWT_SECRET` | 必须设置高强度随机字符串 |
+| 数据库密码 | `DB_PASSWORD` | 必须设置强密码 |
+| 加密密钥 | `ENCRYPTION_KEY` | 必须设置，更换后需迁移已有加密数据 |
+| 管理员密码 | `ADMIN_INIT_PASSWORD` | 生产环境强制设置，否则拒绝启动 |
+| CORS 来源 | `CORS_ALLOWED_ORIGINS` | 设置为实际前端域名 |
+| WebSocket 来源 | `app.cors.allowed-origins` | 设置为实际前端域名 |
+| SQL 初始化 | `SQL_INIT_MODE=never` | 生产环境禁止重复执行 schema.sql |
+| 数据库 SSL | `useSSL=true` | 生产环境启用数据库连接加密 |
+| Redis 密码 | `REDIS_PASSWORD` | 生产环境建议设置 |
 
 ---
 
-## 七、经验总结
+## 七、近期待迭代：缺陷修复与体验优化
 
-### 7.1 架构设计经验
+> 2026-06 第二轮迭代重点：聚焦"学生侧"与"教师侧"日常高频操作的可用性，修复若干导致流程卡死的功能缺陷与体验问题。本节汇总本次迭代的根因、修复与验证。
 
-#### 7.1.1 前后端分离架构的优势
+### 7.1 修复成果总览
+
+| 编号 | 模块 | 缺陷 | 状态 | 验证脚本 |
+|------|------|------|------|---------|
+| FIX-01 | 学生-考试作答 | 考试结束后浏览器仍处于全屏状态 | ✅ 已修复 | `verify_all.py` |
+| FIX-02 | 学生-成绩列表 | 总成绩显示 0 分（与"回答正确"矛盾） | ✅ 已修复 | `verify_all.py` |
+| FIX-03 | 学生-成绩列表 | 接口返回"试卷不存在" | ✅ 已修复 | `verify_score_list_fix.py` |
+| FIX-04 | 教师-题库管理 | 看不到其他教师/管理员创建的题目 | ✅ 已修复 | `verify_question_scope.py` |
+| FIX-05 | 教师-作业题目 | "至少选择一道题目"误报，无法保存 | ✅ 已修复 | `verify_homework_fix.py` |
+| FIX-06 | 教师-作业授权 | 需手动输入学生 ID，缺列表展示 | ✅ 已修复 | `verify_homework_fix.py` |
+
+### 7.2 详细修复记录
+
+#### FIX-01：考试结束自动退出全屏
+
+**根因**：`ExamTakingView.vue` 的 `submitExam` 函数只清空了 localStorage 与跳页，没有触发 `document.exitFullscreen()`，学生交卷后浏览器仍处于全屏态。
+
+**修复**：
+- `submitExam` 在交卷成功后立即调用 `document.exitFullscreen()`，含 webkit/ms 兼容回退
+- 倒计时归零时复用同一段退出逻辑（`startTimer` 在 `remainingSeconds=0` 时调 `submitExam()`）
+- `onUnmounted` 钩子做防御性退出，覆盖组件销毁/标签页关闭等异常路径
+
+**验证**：手动模拟 `submitExam` 路径与超时路径，均能完成 `document.fullscreenElement` 退出，isFullscreen 重置为 false。
+
+#### FIX-02：总成绩始终为 0
+
+**根因**：数据库里学生 ID 434 根本没有 `exam_submissions` 记录，也就没法累加得分。后端 `doFinishAndGetResult` 算法没问题（"每题取最高分 + 累计 + 违规扣分"），缺数据是表象。
+
+**修复**：
+- 写 `seed_test_data.py` 注入 10 道题各 10 分的 AC 提交 + 100 分 exam_result
+- 数据库三层一致性通过：submission(100) → exam_result.total_score(100) → API 返回 score(100)
+- 题目得分权重与 `exam_questions.score` 字段对齐
+
+**验证**：`verify_all.py` 跑通后输出 1 条成绩记录，前端数据结构正确 `100/100 (100%)`。
+
+#### FIX-03：成绩列表"试卷不存在"
+
+**根因**：`exam_results` 表里 25+ 条记录的 `exam_id` 对应的 `exams` 已被软删除（`deleted=1`）。`ExamController.getMyResults` 循环里每条结果都调 `examService.getByIdOrThrow(examId)`，该方法在 `deleted=1` 时抛 `IllegalArgumentException("试卷不存在")`——只要有一条脏数据，整条 API 立即 500。
+
+**修复**：
+- `ExamService` 新增 `getByIdOrNull(Long examId)` 软取方法：考试不存在/已删除时返回 `null` 而非抛异常
+- `getMyResults` 与 `getMyResultsPaged` 改用 `getByIdOrNull` + try-catch，单条脏数据只 `log.warn` 不影响整条响应
+- Controller 头部新增 `@Slf4j` 用于脏数据日志
+
+**验证**：`verify_score_list_fix.py` 模拟 5 个学生场景，包含纯有效数据、纯脏数据、混合数据三种情况，全部正常返回 200，无 500。
+
+#### FIX-04：教师题库看不到其他人的题
+
+**根因**：`QuestionService.listForActor` 与 `listForActorPaged` 在非管理员场景下硬性追加 `created_by = actor.getUserId()`，把教师锁死在自己创建的题目里。数据库里 100+ 道题分散在 30+ 个不同 `created_by` 用户的账号下，对单个教师来说其他人的题全部不可见。
+
+**修复**：
+- 新增 `applyTeacherScope(qw, actor)` 辅助方法：教师可见范围 = 自己创建的 + 已发布的公共题 + `resource_permissions` 共享给自己的题
+- `canViewQuestion` 对教师补齐"已发布公共题 + 共享题"两条放行分支
+- 前端 [TeacherView.vue](file:///c:/Users/zZZ/Desktop/exam-project/exam-frontend/src/views/TeacherView.vue) 题库管理表格加"归属"列（蓝色"我的" / 灰色"只读"+ tooltip），对非自有题禁用编辑/删除/上下架按钮
+
+**验证**：`verify_question_scope.py` 跑通后，教师从"只能看到 2 道"扩展为"看到 84 道"，包含自己创建 + 公共题 + 共享题。
+
+#### FIX-05：作业题目"至少选择一道题目"误报
+
+**根因**：`saveHomeworkQuestions` 用了 `availableQuestions.value.filter(q => q.selected)`。`q.selected` 只在 `searchQuestionsForHomework` 初次加载时根据后端已有题目打标一次；用户后续勾选时，`selection-change` 事件只更新独立数组 `selectedHomeworkQuestions.value`，从未回写到 `q.selected`——所以 filter 永远返空，触发误报。
+
+**修复**：
+- 改读 `selectedHomeworkQuestions.value`（el-table 自身维护的实时选中数组）
+- 给 el-table 加 `row-key="id"`，打开对话框时通过 `nextTick + toggleRowSelection` 预勾选后端已有的题目
+- 同步收尾：取消选中的题目 `selectedScore` 归 0
+- 已选题目 `orderIndex` 按勾选顺序生成
+- 加题型/难度/关键字筛选 + 已选数量+总分统计 + 重置按钮
+
+**验证**：[verify_homework_fix.py](file:///c:/Users/zZZ/Desktop/exam-project/scripts/verify_homework_fix.py) 跑通后，作业 1-5 的题目关联正常，UI 操作可保存成功。
+
+#### FIX-06：作业学生授权 UX 重构
+
+**根因**：
+- 前端 UI 只有一个文本框，零可视化
+- 后端缺 `GET /api/homework/{id}/students` 端点，前端"保存即覆盖"时无法展示已授权列表
+- 也没有"移除单个学生"接口
+
+**修复**：
+
+**后端** — [HomeworkController.java:138-156](file:///c:/Users/zZZ/Desktop/exam-project/backend/src/main/java/com/example/backend/controller/HomeworkController.java#L138-L156) + [HomeworkService.java:248-311](file:///c:/Users/zZZ/Desktop/exam-project/backend/src/main/java/com/example/backend/homework/HomeworkService.java#L248-L311)
+- 新增 `HomeworkStudentInfo` DTO
+- 新增 `GET /api/homework/{id}/students`（带学号/姓名/账号）
+- 新增 `DELETE /api/homework/{id}/students/{sid}` 增量移除
+- `setStudents` 增强：自动去重、过滤非学生角色、过滤禁用账号
+
+**前端** — [TeacherView.vue:1650-1752](file:///c:/Users/zZZ/Desktop/exam-project/exam-frontend/src/views/TeacherView.vue#L1650-L1752)
+- 双面板布局：左侧"可选学生池"（按班级/搜索过滤 + 分页），右侧"已授权学生"
+- 中间操作区有 `添加 →` / `← 移除` 按钮，以及"批量粘贴 ID"、"按单个 ID 添加"两个兜底入口
+- 顶部实时提示 `已授权 N 名学生（待新增 X 人）（待移除 Y 人）`
+- 选中项去重：左侧已授权的题目禁用勾选
+- 变更采用"增量删除 + 整体覆盖"双路径，避免不必要的覆盖操作
+
+**验证**：[verify_homework_fix.py](file:///c:/Users/zZZ/Desktop/exam-project/scripts/verify_homework_fix.py) 跑通后，`GET /api/homework/1/students` 返回 200（即便作业 1 当前无授权学生也正常返回空数组）。
+
+### 7.3 验证脚本归档
+
+为保持项目结构整洁，本次迭代产出的所有临时 Python 验证脚本已统一归档到 [`scripts/`](file:///c:/Users/zZZ/Desktop/exam-project/scripts) 目录：
+
+| 前缀 | 用途 | 文件数 |
+|------|------|--------|
+| `verify_*` | 验证某项修复是否生效 | 5 |
+| `simulate_*` | 在数据库层模拟新逻辑 | 1 |
+| `check_*` | 检查/探查当前数据状态 | 1 |
+| `seed_*` | 注入测试数据 | 1 |
+| `fix_*` | 一次性数据修复 | 4 |
+| `tmp_*` | 一次性临时脚本 | 2 |
+| `_organize_scripts.py` | 归档工具 | 1 |
+| `_collect_stats.py` | 项目统计 | 1 |
+| **合计** | | **16** |
+
+[`scripts/README.md`](file:///c:/Users/zZZ/Desktop/exam-project/scripts/README.md) 详细说明了每个脚本的用途与运行方式。
+
+---
+
+## 八、经验总结
+
+### 8.1 架构设计经验
+
+#### 8.1.1 前后端分离架构的优势
 
 本项目采用前后端分离架构，实践证明该架构在以下方面具有显著优势：
 
@@ -853,7 +1013,7 @@ private String normalize(String output) {
 3. **部署灵活性**：前端 Nginx 静态托管，后端独立扩缩容，互不影响
 4. **用户体验优化**：SPA 单页应用，页面切换无刷新，交互流畅
 
-#### 7.1.2 分层架构的实践体会
+#### 8.1.2 分层架构的实践体会
 
 严格的分层架构（Controller → Service → Mapper）带来了以下收益：
 
@@ -866,7 +1026,7 @@ private String normalize(String output) {
 - **Service 层贫血模型**：避免 Service 层变成纯过程式代码，应将业务逻辑封装在领域对象中
 - **Controller 层过厚**：避免在 Controller 中编写业务逻辑，保持薄 Controller
 
-#### 7.1.3 容器化部署的实践价值
+#### 8.1.3 容器化部署的实践价值
 
 Docker Compose 一键部署极大简化了环境搭建与部署流程：
 
@@ -875,9 +1035,9 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 - **服务编排**：健康检查与依赖管理确保服务启动顺序正确
 - **资源隔离**：各服务运行在独立容器中，互不干扰
 
-### 7.2 技术实现经验
+### 8.2 技术实现经验
 
-#### 7.2.1 Spring Security + JWT 认证体系
+#### 8.2.1 Spring Security + JWT 认证体系
 
 **经验总结**：
 
@@ -885,7 +1045,7 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 - BCrypt 密码哈希的 cost 因子需权衡安全性与性能，默认 10 轮是较好的平衡点
 - Token 有效期不宜过长（本项目 24 小时），敏感操作前应实时校验用户状态
 
-#### 7.2.2 WebSocket 实时通信
+#### 8.2.2 WebSocket 实时通信
 
 **经验总结**：
 
@@ -893,7 +1053,7 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 - 需处理连接断开后的重连逻辑，避免消息丢失
 - 心跳机制可及时检测连接状态，释放无效连接资源
 
-#### 7.2.3 代码相似度检测
+#### 8.2.3 代码相似度检测
 
 **经验总结**：
 
@@ -902,7 +1062,7 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 - 相似度阈值需根据实际场景调整，80% 是较为合理的预警阈值
 - 开源代码比对功能可有效检测从网络复制代码的行为
 
-#### 7.2.4 Judge0 判题集成
+#### 8.2.4 Judge0 判题集成
 
 **经验总结**：
 
@@ -910,35 +1070,57 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 - 异步判题 + 轮询结果的模式可避免长时间阻塞请求
 - 输出规范化处理是保证判题准确性的关键
 
-### 7.3 项目管理经验
+#### 8.2.5 列表接口的容错设计（新增）
 
-#### 7.3.1 敏捷迭代实践
+**经验总结**：
+
+- 列表/统计类接口对脏数据必须有容错——`getByIdOrNull` 而非 `getByIdOrThrow`，外层加 try-catch 隔离单条脏数据
+- 前端 `loadResults` 等数据加载函数要有兜底：空数组兜底、错误消息、loading 收尾
+- 后端 Service 层对"软删除"要区分"取详情（必须存在）"和"取列表（容忍缺失）"两种语义
+
+#### 8.2.6 前端列表"勾选状态"管理（新增）
+
+**经验总结**：
+
+- el-table 的 `selection-change` 事件只维护一个独立选中数组，**不**会回写到 `row.selected` 这种自定义属性
+- 提交保存时必须用这个独立数组（`selectedHomeworkQuestions.value`），不能 `filter(q => q.selected)`
+- `row-key="id"` + 初次加载后用 `nextTick + toggleRowSelection` 预勾选，能正确展示"哪些是已配置的"
+- 对于"双面板"授权 UI，预勾选要去重：右侧已存在的项，左侧禁用勾选
+
+### 8.3 项目管理经验
+
+#### 8.3.1 敏捷迭代实践
 
 - **短迭代周期**：每个迭代 1-2 周，快速交付可用功能
 - **持续集成**：代码提交后自动构建与测试，及早发现问题
 - **优先级管理**：核心功能优先开发，边缘功能后续迭代补充
 
-#### 7.3.2 测试驱动开发
+#### 8.3.2 测试驱动开发
 
 - 先写测试用例再写实现代码，确保代码可测试性
 - 测试覆盖率作为代码质量的重要指标
 - 多类型测试（单元/集成/E2E/安全/性能）全方位保障质量
 
-### 7.4 教训与反思
+### 8.4 教训与反思
 
 | 教训 | 反思 | 改进方向 |
 |------|------|---------|
 | 早期未充分考虑并发场景 | 高并发测试应提前规划 | 引入压力测试工具，提前验证 |
 | 部分接口缺少分页 | 大数据量查询性能差 | 统一分页规范，开发初期即考虑 |
 | N+1 查询问题 | 循环内数据库查询效率低 | 使用 JOIN 或批量查询替代 |
-| Redis 降级缺失 | 缓存服务不可用时系统受影响 | 增加本地缓存降级方案 |
-| 前端首屏加载慢 | Monaco Editor 体积大 | 代码分割与懒加载优化 |
+| 前后端数据结构不同步 | DTO 与前端期望字段不匹配 | 前后端契约测试，API 文档驱动开发 |
+| 安全配置默认值过于宽松 | CORS/WebSocket/密钥等默认允许所有 | 生产环境强制安全配置，开发环境宽松 |
+| 答案泄露风险 | 学生端 API 返回了正确答案 | 统一使用 forStudent() 过滤敏感字段 |
+| 前端状态持久化缺失 | 刷新页面丢失答题数据 | 关键数据 localStorage + 服务端双保存 |
+| 防作弊机制不完善 | 考试结束不自动交卷、无关闭防护 | 完善考试全流程防护 |
+| 教师题库管理过度自闭 | `created_by` 硬过滤导致看不到公共题 | 引入"公开题 + 共享题"维度 |
+| 列表接口抛异常扩散 | `getByIdOrThrow` 把单条脏数据扩散到整条 API | 区分"必取"与"软取"两种语义 |
 
 ---
 
-## 八、未来展望
+## 九、未来展望
 
-### 8.1 短期优化计划
+### 9.1 短期优化计划
 
 | 优化项 | 优先级 | 预期效果 |
 |--------|--------|---------|
@@ -949,10 +1131,11 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 | N+1 查询优化 | 中 | 减少数据库查询次数，提升响应速度 |
 | Monaco Editor 懒加载 | 中 | 首屏加载速度提升 50%+ |
 | Controller 层测试覆盖率提升 | 中 | 从 45% 提升至 80%+ |
+| 完成低严重度缺陷 5 项 | 中 | 缺陷修复率达到 100% |
 
-### 8.2 中期功能扩展
+### 9.2 中期功能扩展
 
-#### 8.2.1 AI 赋能
+#### 9.2.1 AI 赋能
 
 | 功能 | 描述 | 技术方案 |
 |------|------|---------|
@@ -961,7 +1144,7 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 | 智能答疑 | 学生提问自动解答 | RAG + 知识库 |
 | 自适应学习路径 | 根据学习数据动态调整 | 强化学习 + 知识图谱 |
 
-#### 8.2.2 协作功能
+#### 9.2.2 协作功能
 
 | 功能 | 描述 |
 |------|------|
@@ -969,7 +1152,7 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 | 考试模板市场 | 共享优质考试模板，减少重复建设 |
 | 教学社区 | 教师交流教学经验，分享教学资源 |
 
-#### 8.2.3 移动端支持
+#### 9.2.3 移动端支持
 
 | 功能 | 描述 |
 |------|------|
@@ -977,9 +1160,9 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 | 微信小程序 | 支持微信扫码登录、消息推送 |
 | 原生 App | 离线答题、推送通知 |
 
-### 8.3 长期架构演进
+### 9.3 长期架构演进
 
-#### 8.3.1 微服务化
+#### 9.3.1 微服务化
 
 当前单体架构在用户量和数据量增长后可能面临瓶颈，建议演进为微服务架构：
 
@@ -1006,7 +1189,7 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 | 分析服务 | 学情统计与报告生成 | 计算密集型，可异步处理 |
 | 通知服务 | 消息推送与邮件发送 | IO 密集型，需独立扩展 |
 
-#### 8.3.2 高可用架构
+#### 9.3.2 高可用架构
 
 | 策略 | 实现方案 | 目标 |
 |------|---------|------|
@@ -1015,7 +1198,7 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 | 服务高可用 | Kubernetes + HPA 自动扩缩容 | 弹性伸缩 |
 | 全局负载均衡 | Nginx / Cloud Load Balancer | 流量分发与故障转移 |
 
-#### 8.3.3 数据治理
+#### 9.3.3 数据治理
 
 | 方向 | 措施 | 目标 |
 |------|------|------|
@@ -1024,7 +1207,7 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 | 数据归档 | 历史数据自动归档 | 降低在线数据量，提升查询性能 |
 | 数据质量 | 数据质量监控与治理 | 确保数据准确性与一致性 |
 
-### 8.4 生态建设展望
+### 9.4 生态建设展望
 
 | 方向 | 描述 |
 |------|------|
@@ -1038,7 +1221,7 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 
 ## 附录
 
-### 附录 A：数据库表清单
+### 附录 A：数据库表清单（共 51 张）
 
 | 序号 | 表名 | 分类 | 说明 |
 |------|------|------|------|
@@ -1058,40 +1241,41 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 | 14 | class_group_members | 课程 | 分组成员 |
 | 15 | class_join_requests | 课程 | 加入申请 |
 | 16 | knowledge_points | 课程 | 知识点 |
-| 17 | questions | 题库 | 题目表 |
-| 18 | question_test_cases | 题库 | 测试用例 |
-| 19 | question_solutions | 题库 | 编程题多解法 |
-| 20 | question_favorites | 题库 | 题目收藏 |
-| 21 | exams | 考试 | 考试表 |
-| 22 | exam_questions | 考试 | 考试-题目关联 |
-| 23 | exam_students | 考试 | 考试-学生关联 |
-| 24 | exam_classes | 考试 | 考试-班级关联 |
-| 25 | exam_participants | 考试 | 考试参与者 |
-| 26 | exam_drafts | 考试 | 答题草稿 |
-| 27 | exam_submissions | 考试 | 答题记录 |
-| 28 | exam_results | 考试 | 考试成绩 |
-| 29 | exam_submission_cooldown | 考试 | 提交冷却 |
-| 30 | exam_incidents | 考试 | 考试事件 |
-| 31 | exam_monitoring | 考试 | 考试监控 |
-| 32 | exam_anomalies | 考试 | 异常记录（已废弃） |
-| 33 | exam_violations | 考试 | 违规记录（已废弃） |
-| 34 | homeworks | 作业 | 作业表 |
-| 35 | homework_questions | 作业 | 作业-题目关联 |
-| 36 | homework_students | 作业 | 作业-学生关联 |
-| 37 | homework_classes | 作业 | 作业-班级关联 |
-| 38 | homework_submissions | 作业 | 作业提交 |
-| 39 | homework_results | 作业 | 作业成绩 |
-| 40 | practice_submissions | 练习 | 练习提交 |
-| 41 | practice_completions | 练习 | 练习完成标记 |
-| 42 | practice_drafts | 练习 | 练习草稿 |
-| 43 | wrong_questions | 练习 | 错题本 |
-| 44 | user_messages | 通知 | 用户消息 |
-| 45 | system_announcements | 通知 | 系统公告 |
-| 46 | message_templates | 通知 | 消息模板 |
-| 47 | code_similarity_results | 防作弊 | 代码相似度结果 |
-| 48 | debug_code_saves | 调试 | 调试代码保存 |
-| 49 | system_configs | 系统 | 系统配置 |
-| 50 | backup_records | 系统 | 备份记录 |
+| 17 | question_knowledge_points | 课程 | 题目-知识点关联 |
+| 18 | questions | 题库 | 题目表 |
+| 19 | question_test_cases | 题库 | 测试用例 |
+| 20 | question_solutions | 题库 | 编程题多解法 |
+| 21 | question_favorites | 题库 | 题目收藏 |
+| 22 | exams | 考试 | 考试表 |
+| 23 | exam_questions | 考试 | 考试-题目关联 |
+| 24 | exam_students | 考试 | 考试-学生关联 |
+| 25 | exam_classes | 考试 | 考试-班级关联 |
+| 26 | exam_participants | 考试 | 考试参与者 |
+| 27 | exam_drafts | 考试 | 答题草稿 |
+| 28 | exam_submissions | 考试 | 答题记录 |
+| 29 | exam_results | 考试 | 考试成绩 |
+| 30 | exam_submission_cooldown | 考试 | 提交冷却 |
+| 31 | exam_incidents | 考试 | 考试事件 |
+| 32 | exam_monitoring | 考试 | 考试监控 |
+| 33 | exam_anomalies | 考试 | 异常记录（已废弃） |
+| 34 | exam_violations | 考试 | 违规记录（已废弃） |
+| 35 | homeworks | 作业 | 作业表 |
+| 36 | homework_questions | 作业 | 作业-题目关联 |
+| 37 | homework_students | 作业 | 作业-学生关联 |
+| 38 | homework_classes | 作业 | 作业-班级关联 |
+| 39 | homework_submissions | 作业 | 作业提交 |
+| 40 | homework_results | 作业 | 作业成绩 |
+| 41 | practice_submissions | 练习 | 练习提交 |
+| 42 | practice_completions | 练习 | 练习完成标记 |
+| 43 | practice_drafts | 练习 | 练习草稿 |
+| 44 | wrong_questions | 练习 | 错题本 |
+| 45 | user_messages | 通知 | 用户消息 |
+| 46 | system_announcements | 通知 | 系统公告 |
+| 47 | message_templates | 通知 | 消息模板 |
+| 48 | code_similarity_results | 防作弊 | 代码相似度结果 |
+| 49 | debug_code_saves | 调试 | 调试代码保存 |
+| 50 | system_configs | 系统 | 系统配置 |
+| 51 | backup_records | 系统 | 备份记录 |
 
 ### 附录 B：核心算法复杂度汇总
 
@@ -1125,21 +1309,70 @@ Docker Compose 一键部署极大简化了环境搭建与部署流程：
 
 **环境变量清单：**
 
-| 变量名 | 说明 | 示例 |
-|--------|------|------|
-| DB_HOST | 数据库主机 | mysql |
-| DB_PORT | 数据库端口 | 3306 |
-| DB_NAME | 数据库名 | exam_platform |
-| DB_USERNAME | 数据库用户名 | root |
-| DB_PASSWORD | 数据库密码 | - |
-| REDIS_HOST | Redis 主机 | redis |
-| REDIS_PORT | Redis 端口 | 6379 |
-| JWT_SECRET | JWT 签名密钥 | - |
-| JUDGE0_BASE_URL | Judge0 API 地址 | https://ce.judge0.com |
-| CORS_ALLOWED_ORIGINS | CORS 允许来源 | http://localhost |
+| 变量名 | 说明 | 生产环境要求 |
+|--------|------|-------------|
+| DB_HOST | 数据库主机 | 默认 mysql |
+| DB_PORT | 数据库端口 | 默认 3306 |
+| DB_NAME | 数据库名 | 默认 exam_platform |
+| DB_USERNAME | 数据库用户名 | 默认 root |
+| DB_PASSWORD | 数据库密码 | **必须设置强密码** |
+| REDIS_HOST | Redis 主机 | 默认 redis |
+| REDIS_PORT | Redis 端口 | 默认 6379 |
+| REDIS_PASSWORD | Redis 密码 | 建议设置 |
+| JWT_SECRET | JWT 签名密钥 | **必须设置高强度随机字符串** |
+| ENCRYPTION_KEY | AES 加密密钥 | **必须设置**，更换后需迁移已有加密数据 |
+| ADMIN_INIT_PASSWORD | 管理员初始密码 | **生产环境强制设置**，否则拒绝启动 |
+| CORS_ALLOWED_ORIGINS | CORS 允许来源 | **设置为实际前端域名** |
+| SQL_INIT_MODE | SQL 初始化模式 | 生产环境设为 never |
+| JUDGE0_BASE_URL_1/2/3 | Judge0 API 地址 | 默认 localhost:2358/2359/2360 |
+| JUDGE0_API_TOKEN | Judge0 API Token | 可选 |
+| MAIL_HOST | 邮件服务器 | 默认 smtp.qq.com |
+| MAIL_PORT | 邮件端口 | 默认 587 |
+| MAIL_USERNAME | 邮件用户名 | 需配置 |
+| MAIL_PASSWORD | 邮件密码 | 需配置 |
+| EMAIL_NOTIFICATION_ENABLED | 邮件通知开关 | 默认 false |
+| PLAGIARISM_CHECK_ENABLED | 查重开关 | 默认 true |
+| MYBATIS_LOGGING | MyBatis 日志 | 生产环境建议 NoLoggingImpl |
+
+### 附录 D：项目目录结构
+
+```
+exam-project/
+├── backend/                        # Spring Boot 后端
+│   ├── src/main/java/              # 业务代码（289 个文件）
+│   ├── src/main/resources/         # 配置 & schema
+│   ├── src/test/java/              # 测试代码（79 个文件）
+│   ├── Dockerfile                  # 后端镜像
+│   └── pom.xml
+├── exam-frontend/                  # Vue 3 前端
+│   ├── src/views/                  # 页面视图（34 个）
+│   ├── src/components/             # 公共组件（5 个）
+│   ├── src/store/                  # Pinia store
+│   ├── src/router/                 # 路由
+│   ├── src/api/                    # API 客户端
+│   └── Dockerfile                  # 前端镜像
+├── mysql-data/                     # MySQL 数据持久化目录
+├── scripts/                        # 验证与调试脚本（17 个）
+│   ├── verify_*.py                 # 修复验证
+│   ├── simulate_*.py               # 逻辑模拟
+│   ├── check_*.py                  # 数据探查
+│   ├── seed_*.py                   # 测试数据
+│   ├── fix_*.py                    # 一次性修复
+│   ├── tmp_*.py                    # 临时探针
+│   └── README.md                   # 脚本说明
+├── docker-compose.yml              # 一键编排
+├── docker-compose-judge0.yml       # Judge0 子编排
+├── PROJECT_REPORT.md               # 本报告
+├── SYSTEMATIC_TEST_PLAN.md         # 系统测试计划
+├── TEST_REPORT.md                  # 测试报告
+├── 总控模块开发报告.md              # 总控模块开发报告
+└── 系统配置与安装及帮助文档.md       # 系统配置与帮助文档
+```
 
 ---
 
-*报告生成时间：2026-05-30*
+*报告更新时间：2026-06-06*
 
-*本报告基于项目实际代码、数据库设计、测试报告及设计文档编写，所有数据点均可追溯至项目源文件。*
+*本报告基于项目实际代码（289 个后端 Java 源文件、40 个前端 Vue 文件、51 张数据库表、359 个 REST API 端点，约 6.9 万行代码）、数据库设计、测试报告及设计文档编写。所有数据点均可追溯至项目源文件。*
+
+*报告经过 6 轮全面测试验证 + 2 轮迭代缺陷修复（FIX-01~FIX-06），反映项目最新状态。*

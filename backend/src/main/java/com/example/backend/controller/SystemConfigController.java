@@ -43,6 +43,7 @@ public class SystemConfigController {
     }
 
     @PutMapping("/{key}")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Result<Void> setConfig(@PathVariable String key, @RequestBody Map<String, String> body) {
         ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
         String value = body.get("value");
@@ -51,6 +52,7 @@ public class SystemConfigController {
     }
 
     @DeleteMapping("/{key}")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Result<Void> deleteConfig(@PathVariable String key) {
         ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
         configService.deleteConfig(actor, key);
@@ -58,6 +60,7 @@ public class SystemConfigController {
     }
 
     @GetMapping("/modules")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Result<Map<String, Boolean>> getModuleStatus() {
         Map<String, Boolean> modules = new java.util.LinkedHashMap<>();
         String[] moduleNames = {"exam", "homework", "practice", "wrong_question", "analytics", "similarity", "debug", "notification", "export", "backup"};

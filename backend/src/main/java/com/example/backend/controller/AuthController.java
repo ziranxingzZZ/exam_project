@@ -38,7 +38,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
-    @RateLimit(permits = 5, seconds = 60)
+    @RateLimit(permits = 10, seconds = 60, key = "/api/auth/login")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
         LoginResponse response = userService.login(request, httpRequest);
         return Result.ok("登录成功", response);

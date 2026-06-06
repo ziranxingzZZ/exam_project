@@ -200,7 +200,7 @@ public class NotificationController {
             return Result.ok(Map.of("success", false, "message", "邮件通知未启用，请在系统参数配置中开启 email.notification_enabled"));
         }
         try {
-            emailService.sendSimpleEmail(to, "【在线考试平台】邮件测试", "这是一封测试邮件，如果您收到此邮件，说明邮件服务配置成功！");
+            emailService.sendSimpleEmailSync(to, "【在线考试平台】邮件测试", "这是一封测试邮件，如果您收到此邮件，说明邮件服务配置成功！");
             return Result.ok(Map.of("success", true, "message", "测试邮件已发送，请检查收件箱"));
         } catch (Exception e) {
             return Result.ok(Map.of("success", false, "message", "发送失败: " + e.getMessage()));

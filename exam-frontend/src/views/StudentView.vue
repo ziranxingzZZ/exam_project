@@ -291,11 +291,11 @@
                   <div class="exam-header">
                     <div class="exam-status">
                       <el-tag 
-                        :type="getExamStatusType(exam.published)" 
+                        :type="getExamStatusType(exam)" 
                         effect="dark"
                         size="small"
                       >
-                        {{ getExamStatusLabel(exam.published) }}
+                        {{ getExamStatusLabel(exam) }}
                       </el-tag>
                     </div>
                     <el-dropdown trigger="click">
@@ -501,6 +501,7 @@
                     <template #default="scope">
                       <el-tag v-if="getHomeworkStatus(scope.row) === 'completed'" type="success" effect="dark">已完成</el-tag>
                       <el-tag v-else-if="getHomeworkStatus(scope.row) === 'doing'" type="primary" effect="dark">进行中</el-tag>
+                      <el-tag v-else-if="getHomeworkStatus(scope.row) === 'overdue'" type="danger" effect="dark">已截止</el-tag>
                       <el-tag v-else type="info" effect="light">未开始</el-tag>
                     </template>
                   </el-table-column>
@@ -1027,14 +1028,19 @@ const loadStudentHomeworks = async () => {
 
 const isOverdue = (endAt) => {
   if (!endAt) return false
-  return new Date(endAt) < new Date()
+  const date = parseDate(endAt)
+  if (!date || isNaN(date.getTime())) return false
+  return date < new Date()
 }
 
 const getHomeworkStatus = (homework) => {
+  if (homework.submittedAt || homework.finishedAt || homework.studentTotalScore != null) {
+    return 'completed'
+  }
   const now = new Date()
   const startAt = homework.startAt ? new Date(homework.startAt) : null
   const endAt = homework.endAt ? new Date(homework.endAt) : null
-  
+
   if (startAt && now < startAt) {
     return 'not_started'
   }
@@ -1091,7 +1097,7 @@ const notificationsLoading = ref(false)
 
 // 计算属性
 const pendingExams = computed(() => exams.value.filter(e => e.published && !e.completed))
-const completedExams = computed(() => exams.value.filter(e => e.completed || !e.published))
+const completedExams = computed(() => exams.value.filter(e => e.completed && e.published))
 
 const filteredExams = computed(() => {
   if (examFilter.value === 'pending') return pendingExams.value
@@ -1115,15 +1121,28 @@ const unreadNotificationCount = computed(() =>
 )
 
 // 方法
-const getExamStatusType = (published) => {
-  return published ? 'success' : 'info'
+const getExamStatusLabel = (exam) => {
+  if (!exam.published) return '未发布'
+  const now = new Date()
+  const startAt = new Date(exam.startAt)
+  const endAt = new Date(exam.endAt)
+  if (now < startAt) return '未开始'
+  if (now > endAt) return '已结束'
+  return '进行中'
 }
 
-const getExamStatusLabel = (published) => {
-  return published ? '进行中' : '未发布'
+const getExamStatusType = (exam) => {
+  if (!exam.published) return 'info'
+  const now = new Date()
+  const startAt = new Date(exam.startAt)
+  const endAt = new Date(exam.endAt)
+  if (now < startAt) return 'warning'
+  if (now > endAt) return 'danger'
+  return 'success'
 }
 
 const getScoreClass = (score, total) => {
+  if (!total) return 'score-pass'
   const ratio = score / total
   if (ratio >= 0.9) return 'score-excellent'
   if (ratio >= 0.8) return 'score-good'
@@ -1132,6 +1151,7 @@ const getScoreClass = (score, total) => {
 }
 
 const getScoreColor = (score, total) => {
+  if (!total) return 'var(--color-warning)'
   const ratio = score / total
   if (ratio >= 0.9) return 'var(--color-success)'
   if (ratio >= 0.8) return 'var(--color-primary)'
@@ -1146,15 +1166,31 @@ const formatDuration = (minutes) => {
   return mins > 0 ? `${hours}小时${mins}分钟` : `${hours}小时`
 }
 
+const parseDate = (dateStr) => {
+  if (!dateStr) return null
+  try {
+    if (Array.isArray(dateStr) && dateStr.length >= 3) {
+      const [year, month, day, hour = 0, minute = 0, second = 0] = dateStr
+      return new Date(year, month - 1, day, hour, minute, second)
+    } else if (typeof dateStr === 'string' && dateStr.includes('T') && !dateStr.includes('Z')) {
+      return new Date(dateStr.replace(' ', 'T'))
+    } else {
+      return new Date(dateStr)
+    }
+  } catch (e) {
+    return null
+  }
+}
+
 const formatDate = (dateStr) => {
-  if (!dateStr) return '-'
-  const date = new Date(dateStr)
+  const date = parseDate(dateStr)
+  if (!date || isNaN(date.getTime())) return '-'
   return date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 const formatDateTime = (dateStr) => {
-  if (!dateStr) return '-'
-  const date = new Date(dateStr)
+  const date = parseDate(dateStr)
+  if (!date || isNaN(date.getTime())) return '-'
   return date.toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
@@ -1175,6 +1211,7 @@ const loadExams = async () => {
     }
   } catch (error) {
     exams.value = []
+    ElMessage.error('加载考试列表失败')
   } finally {
     examsLoading.value = false
   }
@@ -1184,13 +1221,26 @@ const loadResults = async () => {
   resultsLoading.value = true
   try {
     const response = await examAPI.getMyResults()
-    if (response && response.success && response.data) {
-      results.value = response.data
+    // 后端返回结构：{ success, data: [...], message, code }
+    // 响应拦截器在 success===false 时已 reject，所以这里只处理成功路径
+    if (response && response.data) {
+      const list = Array.isArray(response.data) ? response.data : []
+      // 规范化字段：确保 score、totalScore、examId、examName、submitTime 都有值
+      results.value = list.map(r => ({
+        examId: r.examId,
+        examName: r.examName || '(未知考试)',
+        score: typeof r.score === 'number' ? r.score : 0,
+        totalScore: typeof r.totalScore === 'number' ? r.totalScore : 0,
+        submitTime: r.submitTime || r.createdAt || null
+      })).filter(r => r.examId != null)
     } else {
       results.value = []
     }
   } catch (error) {
     results.value = []
+    const msg = error?.message || '加载成绩列表失败'
+    ElMessage.error(msg)
+    console.error('[loadResults] 失败:', error)
   } finally {
     resultsLoading.value = false
   }
@@ -1265,6 +1315,8 @@ const openClassmates = async (clazz) => {
 const markNoticeRead = async (noticeId) => {
   try {
     await courseExtendedAPI.markNoticeRead(noticeId)
+    const notice = courseNotices.value.find(n => n.id === noticeId)
+    if (notice) notice.read = true
     ElMessage.success('已标记为已读')
   } catch (error) {
     ElMessage.error(error.message || '标记已读失败')
@@ -1291,10 +1343,45 @@ const openCourseDashboard = async (courseId) => {
 const loadNotifications = async () => {
   notificationsLoading.value = true
   try {
-    const response = await studentAPI.getNotifications()
-    notifications.value = response?.data || []
+    // 并行获取课程公告和系统消息通知
+    const [courseRes, msgRes] = await Promise.allSettled([
+      studentAPI.getNotifications(),
+      notificationAPI.getMessages()
+    ])
+
+    const courseNotifications = (courseRes.status === 'fulfilled' && courseRes.value?.data) || []
+    const systemMessages = (msgRes.status === 'fulfilled' && msgRes.value?.data) || []
+
+    // 合并两种通知，统一字段名 (title/content/read/createdAt)
+    const merged = [
+      ...courseNotifications.map(n => ({
+        id: 'course_' + n.id,
+        title: n.title,
+        content: n.content,
+        read: n.read,
+        createdAt: n.publishAt || n.createdAt,
+        type: 'COURSE'
+      })),
+      ...systemMessages.map(n => ({
+        id: 'msg_' + n.id,
+        title: n.title,
+        content: n.content,
+        read: n.isRead === 1 || n.read,
+        createdAt: n.createdAt,
+        type: n.type || 'SYSTEM'
+      }))
+    ]
+
+    // 按创建时间倒序
+    merged.sort((a, b) => {
+      const ta = a.createdAt ? new Date(a.createdAt).getTime() : 0
+      const tb = b.createdAt ? new Date(b.createdAt).getTime() : 0
+      return tb - ta
+    })
+
+    notifications.value = merged
   } catch (error) {
-    ElMessage.error('加载通知失败')
+    console.error('加载通知失败', error)
     notifications.value = []
   } finally {
     notificationsLoading.value = false

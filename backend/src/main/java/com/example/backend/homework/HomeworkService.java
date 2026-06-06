@@ -22,6 +22,7 @@ import com.example.backend.user.Role;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
@@ -48,6 +49,7 @@ public class HomeworkService {
     private final ExamUserMapper userMapper;
     private final CodeSimilarityService codeSimilarityService;
     private final CodeSimilarityResultMapper codeSimilarityResultMapper;
+    private final StringRedisTemplate redisTemplate;
 
     public HomeworkService(
             HomeworkMapper homeworkMapper,
@@ -65,7 +67,8 @@ public class HomeworkService {
             ObjectMapper objectMapper,
             ExamUserMapper userMapper,
             CodeSimilarityService codeSimilarityService,
-            CodeSimilarityResultMapper codeSimilarityResultMapper) {
+            CodeSimilarityResultMapper codeSimilarityResultMapper,
+            StringRedisTemplate redisTemplate) {
         this.homeworkMapper = homeworkMapper;
         this.homeworkQuestionMapper = homeworkQuestionMapper;
         this.homeworkStudentMapper = homeworkStudentMapper;
@@ -82,6 +85,7 @@ public class HomeworkService {
         this.userMapper = userMapper;
         this.codeSimilarityService = codeSimilarityService;
         this.codeSimilarityResultMapper = codeSimilarityResultMapper;
+        this.redisTemplate = redisTemplate;
     }
 
     @Transactional
@@ -248,12 +252,62 @@ public class HomeworkService {
             throw new IllegalStateException("已发布作业不可修改学生范围");
         }
         homeworkStudentMapper.delete(new QueryWrapper<HomeworkStudent>().eq("homework_id", homeworkId));
-        for (Long studentId : request.studentIds()) {
+        if (request.studentIds() == null || request.studentIds().isEmpty()) {
+            return; // 清空场景
+        }
+        // 校验：所有 studentId 必须是学生角色且未被禁用
+        List<Long> studentIds = request.studentIds().stream().distinct().toList();
+        List<ExamUser> validStudents = userMapper.selectBatchIds(studentIds).stream()
+                .filter(u -> u.getRole() == Role.STUDENT)
+                .filter(u -> u.getEnabled() == null || u.getEnabled() == 1)
+                .toList();
+        for (ExamUser u : validStudents) {
             HomeworkStudent hs = new HomeworkStudent();
             hs.setHomeworkId(homeworkId);
-            hs.setStudentId(studentId);
+            hs.setStudentId(u.getId());
             homeworkStudentMapper.insert(hs);
         }
+    }
+
+    /**
+     * 列出作业已授权的学生（带用户名/学号），供教师端授权对话框渲染
+     */
+    public List<HomeworkStudentInfo> listHomeworkStudentsWithUserInfo(Long homeworkId) {
+        List<HomeworkStudent> hsList = homeworkStudentMapper.selectList(
+                new QueryWrapper<HomeworkStudent>().eq("homework_id", homeworkId));
+        if (hsList.isEmpty()) return List.of();
+        List<Long> studentIds = hsList.stream().map(HomeworkStudent::getStudentId).toList();
+        Map<Long, ExamUser> userMap = userMapper.selectBatchIds(studentIds).stream()
+                .collect(Collectors.toMap(ExamUser::getId, u -> u, (a, b) -> a));
+        return hsList.stream()
+                .map(hs -> {
+                    ExamUser u = userMap.get(hs.getStudentId());
+                    if (u == null) return null;
+                    return new HomeworkStudentInfo(
+                            hs.getId(),
+                            hs.getHomeworkId(),
+                            u.getId(),
+                            u.getUsername(),
+                            u.getRealName(),
+                            u.getStudentNumber(),
+                            null,
+                            null,
+                            null
+                    );
+                })
+                .filter(Objects::nonNull)
+                .toList();
+    }
+
+    @Transactional
+    public void removeHomeworkStudent(ExamUserDetails actor, Long homeworkId, Long studentId) {
+        Homework homework = getForEdit(actor, homeworkId);
+        if (homework.getPublished() != null && homework.getPublished() == 1) {
+            throw new IllegalStateException("已发布作业不可修改学生范围");
+        }
+        homeworkStudentMapper.delete(new QueryWrapper<HomeworkStudent>()
+                .eq("homework_id", homeworkId)
+                .eq("student_id", studentId));
     }
 
     @Transactional
@@ -281,18 +335,28 @@ public class HomeworkService {
                 .stream().map(HomeworkClass::getClassId).toList();
 
         if (!classIds.isEmpty()) {
-            homeworkStudentMapper.delete(new QueryWrapper<HomeworkStudent>().eq("homework_id", homeworkId));
-            Set<Long> addedStudentIds = new HashSet<>();
+            // 收集所有班级的学生ID（去重）
+            Set<Long> classStudentIds = new LinkedHashSet<>();
             for (Long classId : classIds) {
                 List<ClassStudent> classStudents = classStudentMapper.selectList(
                         new QueryWrapper<ClassStudent>().eq("class_id", classId));
                 for (ClassStudent cs : classStudents) {
-                    if (addedStudentIds.add(cs.getStudentId())) {
-                        HomeworkStudent hs = new HomeworkStudent();
-                        hs.setHomeworkId(homeworkId);
-                        hs.setStudentId(cs.getStudentId());
-                        homeworkStudentMapper.insert(hs);
-                    }
+                    classStudentIds.add(cs.getStudentId());
+                }
+            }
+
+            // 获取当前已授权的学生ID
+            List<Long> currentStudentIds = homeworkStudentMapper.selectList(
+                    new QueryWrapper<HomeworkStudent>().eq("homework_id", homeworkId))
+                    .stream().map(HomeworkStudent::getStudentId).toList();
+
+            // 添加班级中还没有授权的学生（保留手动添加的学生）
+            for (Long studentId : classStudentIds) {
+                if (!currentStudentIds.contains(studentId)) {
+                    HomeworkStudent hs = new HomeworkStudent();
+                    hs.setHomeworkId(homeworkId);
+                    hs.setStudentId(studentId);
+                    homeworkStudentMapper.insert(hs);
                 }
             }
         }
@@ -350,7 +414,15 @@ public class HomeworkService {
         assertStudent(actor);
         Homework homework = getByIdOrThrow(homeworkId);
         assertAuthorized(actor.getUserId(), homeworkId);
-        
+
+        // 使用 Redis 分布式锁防止并发重复提交
+        String lockKey = "homework_submit:" + homeworkId + ":" + actor.getUserId() + ":" + request.questionId();
+        Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", java.time.Duration.ofSeconds(30));
+        if (locked == null || !locked) {
+            throw new IllegalStateException("正在提交中，请勿重复操作");
+        }
+
+        try {
         if (homework.getPublished() == null || homework.getPublished() != 1) {
             throw new IllegalStateException("作业未发布");
         }
@@ -425,7 +497,6 @@ public class HomeworkService {
                 Map<String, Object> detail = Map.of(
                         "type", "SINGLE_CHOICE",
                         "selected", submission.getSelectedOption(),
-                        "correct", question.getChoiceCorrectOption(),
                         "passed", correct
                 );
                 submission.setDetailJson(toJson(detail));
@@ -435,6 +506,10 @@ public class HomeworkService {
                 throw new IllegalArgumentException("请选择答案");
             }
             String selected = request.selectedOption().trim().toUpperCase();
+            // 排序后存储，确保比较一致性
+            List<String> sortedSelected = parseChoiceOptions(selected);
+            Collections.sort(sortedSelected);
+            selected = String.join(",", sortedSelected);
             submission.setSelectedOption(selected);
             submission.setLanguageId(null);
             submission.setSourceCode(null);
@@ -445,13 +520,14 @@ public class HomeworkService {
                 String correct = question.getChoiceCorrectOption() == null ? "" : question.getChoiceCorrectOption().trim().toUpperCase();
                 List<String> selectedList = parseChoiceOptions(selected);
                 List<String> correctList = parseChoiceOptions(correct);
+                Collections.sort(selectedList);
+                Collections.sort(correctList);
                 boolean allCorrect = selectedList.containsAll(correctList) && correctList.containsAll(selectedList);
                 submission.setStatus(allCorrect ? "AC" : "WA");
                 submission.setScore(allCorrect ? hq.getScore() : 0);
                 Map<String, Object> detail = Map.of(
                         "type", "MULTIPLE_CHOICE",
                         "selected", selected,
-                        "correct", correct,
                         "passed", allCorrect
                 );
                 submission.setDetailJson(toJson(detail));
@@ -523,6 +599,9 @@ public class HomeworkService {
         }
 
         return submission;
+        } finally {
+            redisTemplate.delete(lockKey);
+        }
     }
 
     @Transactional
@@ -599,11 +678,13 @@ public class HomeworkService {
             Long qid = entry.getKey();
             Integer fullScore = entry.getValue();
             List<HomeworkSubmission> questionSubmissions = byQuestion.getOrDefault(qid, Collections.emptyList());
+            // 人工批改分应替换自动评分，而非叠加
             HomeworkSubmission best = questionSubmissions.stream()
                     .max(Comparator.comparingInt(s -> {
                         int base = s.getScore() == null ? 0 : s.getScore();
                         int manual = s.getManualScore() == null ? 0 : s.getManualScore();
-                        return Math.min(base + manual, fullScore);
+                        // 有人工分时用人工分，否则用自动分
+                        return manual > 0 ? Math.min(manual, fullScore) : base;
                     }))
                     .orElse(null);
             int earned = 0;
@@ -615,7 +696,8 @@ public class HomeworkService {
             autoScore += earned;
             manualScore += manual;
 
-            int questionTotal = Math.min(earned + manual, fullScore);
+            // 有人工分时用人工分，否则用自动分
+            int questionTotal = manual > 0 ? Math.min(manual, fullScore) : earned;
             Map<String, Object> item = new HashMap<>();
             item.put("questionId", qid);
             item.put("fullScore", fullScore);
@@ -626,7 +708,11 @@ public class HomeworkService {
         }
 
         Homework homework = getByIdOrThrow(homeworkId);
-        int totalScore = Math.min(autoScore + manualScore, homework.getTotalScore());
+        // 总分 = 各题得分之和（已考虑人工分替换自动分）
+        int totalScore = detailItems.stream()
+                .mapToInt(item -> (int) item.get("earnedScore"))
+                .sum();
+        totalScore = Math.min(totalScore, homework.getTotalScore());
 
         HomeworkResult result = homeworkResultMapper.selectOne(
                 new QueryWrapper<HomeworkResult>()
@@ -647,6 +733,15 @@ public class HomeworkService {
         assertStudent(actor);
         Homework homework = getByIdOrThrow(homeworkId);
         assertAuthorized(actor.getUserId(), homeworkId);
+
+        // 防止重复finish覆盖已有成绩
+        HomeworkResult existingResult = homeworkResultMapper.selectOne(
+                new QueryWrapper<HomeworkResult>()
+                        .eq("homework_id", homeworkId)
+                        .eq("student_id", actor.getUserId()));
+        if (existingResult != null && existingResult.getSubmittedAt() != null) {
+            throw new IllegalStateException("作业已提交，不能重复提交");
+        }
 
         List<HomeworkQuestion> homeworkQuestions = listHomeworkQuestions(homeworkId);
         if (homeworkQuestions.isEmpty()) {
@@ -674,11 +769,12 @@ public class HomeworkService {
             Integer fullScore = entry.getValue();
             
             List<HomeworkSubmission> questionSubmissions = byQuestion.getOrDefault(qid, Collections.emptyList());
+            // 人工批改分应替换自动评分，而非叠加
             HomeworkSubmission best = questionSubmissions.stream()
                     .max(Comparator.comparingInt(s -> {
                         int base = s.getScore() == null ? 0 : s.getScore();
                         int manual = s.getManualScore() == null ? 0 : s.getManualScore();
-                        return base + manual;
+                        return manual > 0 ? Math.min(manual, fullScore) : base;
                     }))
                     .orElse(null);
 
@@ -688,7 +784,8 @@ public class HomeworkService {
                 earned = best.getScore() == null ? 0 : best.getScore();
                 manual = best.getManualScore() == null ? 0 : best.getManualScore();
             }
-            int questionTotal = Math.min(earned + manual, fullScore);
+            // 有人工分时用人工分，否则用自动分
+            int questionTotal = manual > 0 ? Math.min(manual, fullScore) : earned;
             autoScore += earned;
             manualScore += manual;
 
@@ -705,7 +802,11 @@ public class HomeworkService {
             detailItems.add(item);
         }
 
-        int totalScore = Math.min(autoScore + manualScore, homework.getTotalScore());
+        // 总分 = 各题得分之和（已考虑人工分替换自动分）
+        int totalScore = detailItems.stream()
+                .mapToInt(item -> (int) item.get("earnedScore"))
+                .sum();
+        totalScore = Math.min(totalScore, homework.getTotalScore());
 
         boolean isLate = homework.getEndAt() != null && now.isAfter(homework.getEndAt());
         if (isLate && homework.getLateSubmitPenalty() != null && homework.getLateSubmitPenalty() > 0) {
@@ -1019,13 +1120,34 @@ public class HomeworkService {
     }
 
     private void assertAuthorized(Long studentId, Long homeworkId) {
+        // 1. 先检查 homework_students 表（直接授权）
         long ok = homeworkStudentMapper.selectCount(
                 new QueryWrapper<HomeworkStudent>()
                         .eq("homework_id", homeworkId)
                         .eq("student_id", studentId));
-        if (ok == 0) {
-            throw new IllegalStateException("无权访问该作业");
+        if (ok > 0) {
+            return;
         }
+
+        // 2. 再检查 homework_classes 表（通过班级间接授权）
+        List<HomeworkClass> homeworkClasses = homeworkClassMapper.selectList(
+                new QueryWrapper<HomeworkClass>().eq("homework_id", homeworkId));
+        for (HomeworkClass hc : homeworkClasses) {
+            long classOk = classStudentMapper.selectCount(
+                    new QueryWrapper<ClassStudent>()
+                            .eq("class_id", hc.getClassId())
+                            .eq("student_id", studentId));
+            if (classOk > 0) {
+                // 学生属于作业关联的班级，自动添加到 homework_students 并放行
+                HomeworkStudent hs = new HomeworkStudent();
+                hs.setHomeworkId(homeworkId);
+                hs.setStudentId(studentId);
+                homeworkStudentMapper.insert(hs);
+                return;
+            }
+        }
+
+        throw new IllegalStateException("无权访问该作业");
     }
 
     private void assertQuestionInHomework(Long homeworkId, Long questionId) {

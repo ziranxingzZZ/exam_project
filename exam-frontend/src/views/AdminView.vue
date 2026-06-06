@@ -164,7 +164,7 @@
                 </el-tag>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="280" fixed="right">
+            <el-table-column label="操作" width="380" fixed="right">
               <template #default="scope">
                 <el-button
                   size="small"
@@ -174,6 +174,14 @@
                   :disabled="scope.row.role === 'SUPER_ADMIN' && isCurrentUser(scope.row)"
                 >
                   修改角色
+                </el-button>
+                <el-button
+                  size="small"
+                  type="warning"
+                  @click="handleResetPassword(scope.row)"
+                  :disabled="scope.row.role === 'SUPER_ADMIN'"
+                >
+                  重置密码
                 </el-button>
                 <el-button
                   size="small"
@@ -396,7 +404,7 @@
                   class="filter-daterange"
                 />
                 <el-button type="primary" @click="searchAuditLogs" :loading="auditLogsLoading">查询</el-button>
-                <el-button @click="exportAuditLogs" :disabled="!auditLogs.length">导出</el-button>
+                <el-button @click="exportAuditLogs" :disabled="!auditLogs.length" :loading="exportingAuditLogs">导出</el-button>
                 <el-button @click="resetAuditFilter">重置</el-button>
               </div>
             </div>
@@ -454,7 +462,7 @@
                   class="filter-daterange"
                 />
                 <el-button type="primary" @click="searchLoginLogs" :loading="loginLogsLoading">查询</el-button>
-                <el-button @click="exportLoginLogs" :disabled="!loginLogs.length">导出</el-button>
+                <el-button @click="exportLoginLogs" :disabled="!loginLogs.length" :loading="exportingLoginLogs">导出</el-button>
                 <el-button @click="resetLoginLogFilter">重置</el-button>
               </div>
             </div>
@@ -739,9 +747,9 @@
           </el-select>
         </el-form-item>
         <el-form-item label="授权用户">
-          <el-select v-model="resourcePermissionForm.userId" filterable class="full-width">
+          <el-select v-model="resourcePermissionForm.userId" filterable remote :remote-method="searchUsersForPermission" :loading="userSearchLoading" class="full-width" placeholder="输入用户名搜索">
             <el-option
-              v-for="user in adminUsers"
+              v-for="user in userSearchResults"
               :key="user.id"
               :label="`${user.username} (${getRoleLabel(user.role)})`"
               :value="user.id"
@@ -886,12 +894,16 @@ const userPagination = usePagination(adminAPI.pageUsers, {
   filters: { keyword: '', role: '' }
 })
 
-// 搜索/筛选变化时重新请求
+// 搜索/筛选变化时重新请求（带防抖）
+let searchTimer = null
 watch([searchKeyword, filterRole], () => {
-  userPagination.setFilters({
-    keyword: searchKeyword.value?.trim() || '',
-    role: filterRole.value || ''
-  })
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    userPagination.setFilters({
+      keyword: searchKeyword.value?.trim() || '',
+      role: filterRole.value || ''
+    })
+  }, 300)
 })
 
 // 兼容旧引用
@@ -931,6 +943,25 @@ const resourceFilter = ref({
 })
 const resourcePermissionDialogVisible = ref(false)
 const resourcePermissionSaving = ref(false)
+const userSearchLoading = ref(false)
+const userSearchResults = ref([])
+
+// 远程搜索用户（用于授权用户下拉列表）
+const searchUsersForPermission = async (query) => {
+  if (!query) {
+    userSearchResults.value = adminUsers.value.slice(0, 20)
+    return
+  }
+  userSearchLoading.value = true
+  try {
+    const res = await adminAPI.searchUsers(query)
+    userSearchResults.value = res.data || []
+  } catch (e) {
+    userSearchResults.value = adminUsers.value.filter(u => u.username.includes(query))
+  } finally {
+    userSearchLoading.value = false
+  }
+}
 const resourcePermissionForm = ref({
   resourceType: 'QUESTION',
   resourceId: null,
@@ -962,6 +993,7 @@ const backupType = ref('FULL')
 const systemConfigs = ref([])
 const configsLoading = ref(false)
 const editingConfig = ref(null)
+const editConfigOriginalValue = ref('')
 const systemStatus = ref(null)
 const systemHealth = ref(null)
 const statusLoading = ref(false)
@@ -984,10 +1016,26 @@ const createUserForm = ref({
   phone: ''
 })
 
-// 计算属性
-const studentCount = computed(() => adminUsers.value.filter(u => u.role === 'STUDENT').length)
-const teacherCount = computed(() => adminUsers.value.filter(u => u.role === 'TEACHER').length)
-const adminCount = computed(() => adminUsers.value.filter(u => u.role === 'SUPER_ADMIN').length)
+// 计算属性 - 使用独立统计变量而非当前页数据
+const studentCount = ref(0)
+const teacherCount = ref(0)
+const adminCount = ref(0)
+
+const loadUserStats = async () => {
+  try {
+    // 分别查询各角色的用户数量（使用分页查询size=1获取total）
+    const [studentRes, teacherRes, adminRes] = await Promise.all([
+      adminAPI.pageUsers({ role: 'STUDENT', page: 1, size: 1 }),
+      adminAPI.pageUsers({ role: 'TEACHER', page: 1, size: 1 }),
+      adminAPI.pageUsers({ role: 'SUPER_ADMIN', page: 1, size: 1 })
+    ])
+    studentCount.value = studentRes.data?.total ?? studentRes.total ?? 0
+    teacherCount.value = teacherRes.data?.total ?? teacherRes.total ?? 0
+    adminCount.value = adminRes.data?.total ?? adminRes.total ?? 0
+  } catch (e) {
+    // 静默处理统计加载失败
+  }
+}
 
 const filteredPermissions = computed(() => {
   if (!permissionRoleFilter.value) {
@@ -1054,15 +1102,25 @@ const confirmChangeRole = async () => {
     ElMessage.warning('请选择不同的角色')
     return
   }
-  
+
+  try {
+    await ElMessageBox.confirm(
+      `确定要将用户 "${selectedUser.value.username}" 的角色从 ${getRoleLabel(selectedUser.value.role)} 修改为 ${getRoleLabel(newRole.value)} 吗？此操作可能影响该用户的权限。`,
+      '修改角色确认',
+      { confirmButtonText: '确认修改', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return // 用户取消
+  }
+
   changingRole.value = true
   try {
     const response = await adminAPI.updateUserRole(selectedUser.value.id, { role: newRole.value })
     if (response && response.success) {
       ElMessage.success(`已将 ${selectedUser.value.username} 的角色修改为 ${getRoleLabel(newRole.value)}`)
       roleDialogVisible.value = false
-      // 刷新列表
       await loadAdminUsers()
+      await loadUserStats()
     } else {
       throw new Error(response?.message || '修改失败')
     }
@@ -1070,6 +1128,32 @@ const confirmChangeRole = async () => {
     ElMessage.error('修改角色失败: ' + (error.response?.data?.message || error.message))
   } finally {
     changingRole.value = false
+  }
+}
+
+// 重置密码
+const handleResetPassword = async (user) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要重置用户 "${user.username}" 的密码吗？系统将生成临时密码。`,
+      '重置密码确认',
+      { confirmButtonText: '确认重置', cancelButtonText: '取消', type: 'warning' }
+    )
+    const response = await adminAPI.resetPassword(user.id)
+    if (response && response.success) {
+      const tempPassword = response.data?.tempPassword || response.data?.password || '已重置'
+      ElMessageBox.alert(
+        `用户 "${user.username}" 的密码已重置。临时密码：${tempPassword}\n请通知用户尽快修改密码。`,
+        '密码重置成功',
+        { confirmButtonText: '我知道了', type: 'success' }
+      )
+    } else {
+      ElMessage.success('密码已重置，请通知用户查收邮件')
+    }
+  } catch (e) {
+    if (e !== 'cancel') {
+      ElMessage.error('重置密码失败：' + (e.response?.data?.message || e.message))
+    }
   }
 }
 
@@ -1581,11 +1665,15 @@ const exportRowsToWorkbook = (rows, sheetName, filePrefix) => {
   XLSX.writeFile(workbook, `${filePrefix}-${timestamp}.xlsx`)
 }
 
+const exportingAuditLogs = ref(false)
+const exportingLoginLogs = ref(false)
+
 const exportAuditLogs = async () => {
   if (!auditLogsTotal.value) {
     ElMessage.warning('当前没有可导出的操作日志')
     return
   }
+  exportingAuditLogs.value = true
   const allLogs = await fetchAllAuditLogsForExport()
   const rows = allLogs.map(log => ({
     日志ID: log.id,
@@ -1602,6 +1690,7 @@ const exportAuditLogs = async () => {
   }))
   exportRowsToWorkbook(rows, '操作日志', '操作日志审计')
   ElMessage.success('操作日志已导出')
+  exportingAuditLogs.value = false
 }
 
 const exportLoginLogs = async () => {
@@ -1609,6 +1698,7 @@ const exportLoginLogs = async () => {
     ElMessage.warning('当前没有可导出的登录日志')
     return
   }
+  exportingLoginLogs.value = true
   const allLogs = await fetchAllLoginLogsForExport()
   const rows = allLogs.map(log => ({
     日志ID: log.id,
@@ -1622,6 +1712,7 @@ const exportLoginLogs = async () => {
   }))
   exportRowsToWorkbook(rows, '登录日志', '登录日志审计')
   ElMessage.success('登录日志已导出')
+  exportingLoginLogs.value = false
 }
 
 const loadBackups = async () => {
@@ -1678,7 +1769,15 @@ const restoreBackupConfirm = (backup) => {
   ).then(async () => {
     try {
       await backupAPI.restoreBackup(backup.id)
-      ElMessage.success('备份恢复成功')
+      ElMessage.success('备份恢复成功，正在刷新数据...')
+      // 刷新所有页面数据
+      await Promise.all([
+        loadAdminUsers(),
+        loadUserStats(),
+        loadSystemConfigs(),
+        loadSystemStatus(),
+        loadBackups()
+      ])
     } catch (error) {
       ElMessage.error('恢复备份失败')
     }
@@ -1734,6 +1833,7 @@ const getBackupStatusLabel = (status) => {
 onMounted(() => {
   if (userStore.isLoggedIn && userStore.userRole === 'SUPER_ADMIN') {
     loadAdminUsers()
+    loadUserStats()
     loadRolePermissions()
     loadAuditLogs()
     loadLoginLogs()
@@ -1758,10 +1858,17 @@ const loadSystemConfigs = async () => {
 
 const startEditConfig = (config) => {
   editingConfig.value = config.id
+  editConfigOriginalValue.value = config.configValue
 }
 
 const cancelEditConfig = () => {
+  // 回滚到原始值
+  const config = systemConfigs.value.find(c => c.id === editingConfig.value)
+  if (config && editConfigOriginalValue.value !== undefined) {
+    config.configValue = editConfigOriginalValue.value
+  }
   editingConfig.value = null
+  editConfigOriginalValue.value = ''
 }
 
 const saveConfig = async (config) => {

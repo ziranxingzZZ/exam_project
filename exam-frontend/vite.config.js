@@ -11,7 +11,7 @@ export default defineConfig({
     }
   },
   server: {
-    port: 5173,
+    port: 3000,
     open: true,
     proxy: {
       '/api': {
@@ -29,11 +29,11 @@ export default defineConfig({
     cssCodeSplit: true,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vue-vendor': ['vue', 'vue-router', 'pinia'],
-          'element-plus': ['element-plus'],
-          'echarts': ['echarts', 'vue-echarts'],
-          'xlsx': ['xlsx']
+        manualChunks(id) {
+          if (id.includes('node_modules/vue/') || id.includes('node_modules/vue-router/') || id.includes('node_modules/pinia/')) return 'vue-vendor'
+          if (id.includes('node_modules/element-plus/')) return 'element-plus'
+          if (id.includes('node_modules/echarts/') || id.includes('node_modules/vue-echarts/')) return 'echarts'
+          if (id.includes('node_modules/xlsx/')) return 'xlsx'
         }
       }
     }

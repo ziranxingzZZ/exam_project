@@ -118,7 +118,6 @@ const loading = ref(false)
 const roles = ref([
   { role: 'TEACHER' },
   { role: 'STUDENT' },
-  { role: 'ADMIN' },
   { role: 'SUPER_ADMIN' },
 ])
 const selectedRole = ref('')
@@ -130,12 +129,12 @@ const addForm = reactive({ permission: '' })
 const resourceForm = reactive({ resourceType: 'EXAM', resourceId: null, actions: [] })
 
 const getRoleType = (role) => {
-  const map = { SUPER_ADMIN: 'danger', ADMIN: 'warning', TEACHER: '', STUDENT: 'success' }
+  const map = { SUPER_ADMIN: 'danger', TEACHER: '', STUDENT: 'success' }
   return map[role] || ''
 }
 
 const getRoleLabel = (role) => {
-  const map = { SUPER_ADMIN: '超级管理员', ADMIN: '管理员', TEACHER: '教师', STUDENT: '学生' }
+  const map = { SUPER_ADMIN: '超级管理员', TEACHER: '教师', STUDENT: '学生' }
   return map[role] || role
 }
 
@@ -166,7 +165,12 @@ const handleAdd = async () => {
     return
   }
   try {
-    await permissionAPI.addRolePermission(selectedRole.value, addForm.permission)
+    await permissionAPI.addRolePermission({
+      role: selectedRole.value,
+      permission: addForm.permission,
+      module: addForm.permission.split(':')[0] || 'general',
+      description: addForm.permission
+    })
     ElMessage.success('添加成功')
     showAddDialog.value = false
     addForm.permission = ''
@@ -199,10 +203,11 @@ const handleGrantResource = async () => {
     return
   }
   try {
-    await permissionAPI.grantResourcePermission(selectedRole.value, {
+    await permissionAPI.grantResourcePermission({
+      role: selectedRole.value,
       resourceType: resourceForm.resourceType,
       resourceId: resourceForm.resourceId,
-      actions: resourceForm.actions
+      permissionType: resourceForm.actions.join(',')
     })
     ElMessage.success('授予成功')
     showResourceDialog.value = false
@@ -217,7 +222,7 @@ const handleGrantResource = async () => {
 const handleRevokeResource = async (row) => {
   try {
     await ElMessageBox.confirm('确定要撤销此资源权限吗？', '确认')
-    await permissionAPI.revokeResourcePermission(selectedRole.value, row.resourceType, row.resourceId)
+    await permissionAPI.revokeResourcePermission(row.resourceType, row.resourceId, row.userId, row.action)
     ElMessage.success('撤销成功')
     handleRoleSelect({ role: selectedRole.value })
   } catch (e) {
@@ -229,7 +234,15 @@ const handleRevokeResource = async (row) => {
 
 const handleReset = async () => {
   try {
-    await ElMessageBox.confirm(`确定要重置 ${getRoleLabel(selectedRole.value)} 的权限为默认值吗？`, '确认重置')
+    await ElMessageBox.confirm(`确定要重置 ${getRoleLabel(selectedRole.value)} 的权限为默认值吗？此操作不可恢复！`, '确认重置', { type: 'warning' })
+    // 逐个删除当前权限
+    for (const perm of permissions.value) {
+      try {
+        await permissionAPI.removeRolePermission(selectedRole.value, perm.permission)
+      } catch (e) {
+        // 忽略单个删除失败
+      }
+    }
     ElMessage.success('权限已重置')
     handleRoleSelect({ role: selectedRole.value })
   } catch (e) {

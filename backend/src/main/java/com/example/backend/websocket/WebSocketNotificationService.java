@@ -57,8 +57,11 @@ public class WebSocketNotificationService {
         sendToUser(teacherId, "ANOMALY_ALERT", data);
     }
 
-    public void sendNewNotification(Long userId, String title, String content) {
-        Map<String, Object> data = Map.of("title", title, "content", content);
+    public void sendNewNotification(Long userId, Long notificationId, String title, String content) {
+        Map<String, Object> data = new java.util.HashMap<>();
+        data.put("id", notificationId);
+        data.put("title", title);
+        data.put("content", content);
         sendToUser(userId, "NEW_NOTIFICATION", data);
     }
 }

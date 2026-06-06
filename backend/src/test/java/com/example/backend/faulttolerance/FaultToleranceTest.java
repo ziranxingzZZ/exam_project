@@ -319,6 +319,8 @@ class FaultToleranceTest {
             @Mock private NotificationService notificationService;
             @Mock private StringRedisTemplate redisTemplate;
             @Mock private ValueOperations<String, String> valueOperations;
+            @Mock private ExamClassMapper examClassMapper;
+            @Mock private ClassStudentMapper classStudentMapper;
 
             @InjectMocks
             private ExamTakingService examTakingService;
@@ -363,6 +365,8 @@ class FaultToleranceTest {
                 when(examService.getByIdOrThrow(1L)).thenReturn(exam);
                 when(examStudentMapper.selectCount(any())).thenReturn(1L);
                 when(participantMapper.selectOne(any())).thenReturn(participant);
+                when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+                when(valueOperations.setIfAbsent(anyString(), anyString(), any())).thenReturn(true);
                 doThrow(new DataAccessException("DB error") {})
                         .when(participantMapper).updateById(any());
 
@@ -371,6 +375,8 @@ class FaultToleranceTest {
 
                 // 验证updateById被调用
                 verify(participantMapper).updateById(any());
+                // 验证Redis锁被释放（在finally块中）
+                verify(redisTemplate).delete(contains("exam_finish:"));
             }
         }
 
@@ -457,6 +463,8 @@ class FaultToleranceTest {
             @Mock private NotificationService notificationService;
             @Mock private StringRedisTemplate redisTemplate;
             @Mock private ValueOperations<String, String> valueOperations;
+            @Mock private ExamClassMapper examClassMapper;
+            @Mock private ClassStudentMapper classStudentMapper;
 
             @InjectMocks
             private ExamTakingService examTakingService;
@@ -547,6 +555,8 @@ class FaultToleranceTest {
             @Mock private ExamUserMapper userMapper;
             @Mock private com.example.backend.similarity.CodeSimilarityService codeSimilarityService;
             @Mock private com.example.backend.mapper.CodeSimilarityResultMapper codeSimilarityResultMapper;
+            @Mock private StringRedisTemplate redisTemplate;
+            @Mock private ValueOperations<String, String> valueOperations;
 
             @InjectMocks
             private HomeworkService homeworkService;
@@ -565,6 +575,8 @@ class FaultToleranceTest {
                 when(homeworkSubmissionMapper.selectCount(any())).thenReturn(0L);
                 when(questionMapper.selectById(1L)).thenReturn(question);
                 when(homeworkQuestionMapper.selectOne(any())).thenReturn(hq);
+                when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+                when(valueOperations.setIfAbsent(anyString(), anyString(), any())).thenReturn(true);
                 when(judgingService.judgeForScore(any(), anyList(), anyString(), anyInt(), anyInt()))
                         .thenThrow(new RuntimeException("Judge0 timeout"));
 

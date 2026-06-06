@@ -49,28 +49,48 @@ public class ExamCountdownTask {
 
                 if (exam.getEndAt() == null) continue;
 
-                long remainingSeconds = Duration.between(now, exam.getEndAt()).getSeconds();
-                if (remainingSeconds < 0) continue;
+                long globalRemainingSeconds = Duration.between(now, exam.getEndAt()).getSeconds();
 
-                wsService.sendExamCountdown(exam.getId(), remainingSeconds);
+                // 向考试房间推送全局倒计时
+                if (globalRemainingSeconds >= 0) {
+                    wsService.sendExamCountdown(exam.getId(), globalRemainingSeconds);
+                }
 
-                if (remainingSeconds <= 300 && remainingSeconds > 0) {
-                    List<ExamParticipant> participants = participantMapper.selectList(
-                            new QueryWrapper<ExamParticipant>()
-                                    .eq("exam_id", exam.getId())
-                                    .isNull("finished_at")
-                    );
-                    for (ExamParticipant p : participants) {
-                        if (p.getDeadlineAt() == null) continue;
-                        long personalRemaining = Duration.between(now, p.getDeadlineAt()).getSeconds();
-                        if (personalRemaining <= 300 && personalRemaining > 0) {
-                            try {
-                                wsService.sendToUser(p.getStudentId(), "EXAM_ENDING_SOON",
-                                        java.util.Map.of("examId", exam.getId(), "remainingSeconds", personalRemaining));
-                            } catch (Exception e) {
-                                log.warn("推送考试即将结束提醒失败, studentId={}: {}", p.getStudentId(), e.getMessage());
-                            }
+                // 向每个未交卷的学生推送个人倒计时
+                List<ExamParticipant> participants = participantMapper.selectList(
+                        new QueryWrapper<ExamParticipant>()
+                                .eq("exam_id", exam.getId())
+                                .isNull("finished_at")
+                );
+
+                for (ExamParticipant p : participants) {
+                    try {
+                        long personalRemaining;
+                        if (p.getDeadlineAt() != null) {
+                            personalRemaining = Duration.between(now, p.getDeadlineAt()).getSeconds();
+                        } else {
+                            personalRemaining = globalRemainingSeconds;
                         }
+
+                        // 推送个人倒计时校准
+                        if (personalRemaining > 0) {
+                            wsService.sendToUser(p.getStudentId(), "COUNTDOWN",
+                                    java.util.Map.of("examId", exam.getId(), "remainingSeconds", personalRemaining));
+                        }
+
+                        // 即将结束提醒（5分钟内）
+                        if (personalRemaining <= 300 && personalRemaining > 0) {
+                            wsService.sendToUser(p.getStudentId(), "EXAM_ENDING_SOON",
+                                    java.util.Map.of("examId", exam.getId(), "remainingSeconds", personalRemaining));
+                        }
+
+                        // 个人时间已到，发送考试结束事件
+                        if (personalRemaining <= 0) {
+                            wsService.sendToUser(p.getStudentId(), "EXAM_ENDED",
+                                    java.util.Map.of("examId", exam.getId(), "message", "考试时间已到，系统自动交卷"));
+                        }
+                    } catch (Exception e) {
+                        log.warn("推送个人倒计时失败, studentId={}: {}", p.getStudentId(), e.getMessage());
                     }
                 }
             } catch (Exception e) {

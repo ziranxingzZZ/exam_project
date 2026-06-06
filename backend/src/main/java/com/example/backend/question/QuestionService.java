@@ -219,11 +219,8 @@ public class QuestionService {
 
     public List<Question> listForActor(ExamUserDetails actor) {
         assertTeacherOrAdmin(actor);
-        QueryWrapper<Question> qw = new QueryWrapper<Question>()
-                .eq("deleted", 0);
-        if (!isAdmin(actor)) {
-            qw.eq("created_by", actor.getUserId());
-        }
+        QueryWrapper<Question> qw = new QueryWrapper<Question>().eq("deleted", 0);
+        applyTeacherScope(qw, actor);
         return questionMapper.selectList(qw.orderByDesc("id"));
     }
 
@@ -256,9 +253,7 @@ public class QuestionService {
                                                     String keyword, String type, String difficulty, Long courseId, Long knowledgePointId) {
         assertTeacherOrAdmin(actor);
         QueryWrapper<Question> qw = new QueryWrapper<Question>().eq("deleted", 0);
-        if (!isAdmin(actor)) {
-            qw.eq("created_by", actor.getUserId());
-        }
+        applyTeacherScope(qw, actor);
         if (keyword != null && !keyword.isBlank()) {
             qw.and(w -> w.like("title", keyword).or().like("description", keyword));
         }
@@ -474,6 +469,27 @@ public class QuestionService {
         return actor.getRole() == Role.SUPER_ADMIN;
     }
 
+    /**
+     * 教师可见题库范围：自己创建的 + 已发布的公共题 + 显式共享给自己的题目。
+     * 写操作（编辑/删除/上下架）仍由 assertCanEdit 限制为只能操作自己创建的题，列表可见性放宽不会越权。
+     */
+    private void applyTeacherScope(QueryWrapper<Question> qw, ExamUserDetails actor) {
+        if (isAdmin(actor)) {
+            return;
+        }
+        List<Long> sharedQuestionIds = permissionService
+                .listResourcePermissionsForUser(actor.getUserId(), "QUESTION")
+                .stream()
+                .map(ResourcePermission::getResourceId)
+                .distinct()
+                .toList();
+        qw.and(w -> w.eq("created_by", actor.getUserId())
+                .or().eq("published", 1));
+        if (!sharedQuestionIds.isEmpty()) {
+            qw.or().in("id", sharedQuestionIds);
+        }
+    }
+
     public void assertCanEdit(ExamUserDetails actor, Question question) {
         if (isAdmin(actor)) {
             return;
@@ -587,10 +603,16 @@ public class QuestionService {
                     .stream()
                     .anyMatch(rp -> questionId.equals(rp.getResourceId()));
         }
-        if (question.getCreatedBy().equals(actor.getUserId())) {
+        // 教师：自己创建的、已发布的公共题、共享给自己的题，都可读
+        if (question.getCreatedBy() != null && question.getCreatedBy().equals(actor.getUserId())) {
             return true;
         }
-        return permissionService.hasResourcePermission(actor.getUserId(), "QUESTION", questionId, "VIEW");
+        if (Integer.valueOf(1).equals(question.getPublished())) {
+            return true;
+        }
+        return permissionService.listResourcePermissionsForUser(actor.getUserId(), "QUESTION")
+                .stream()
+                .anyMatch(rp -> questionId.equals(rp.getResourceId()));
     }
 
     @Transactional

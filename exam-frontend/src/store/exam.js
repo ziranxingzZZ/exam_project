@@ -71,13 +71,13 @@ export const useExamStore = defineStore('exam', {
           ...data
         })
         if (response && response.success && response.data) {
-          return response.data || { success: true, score: data.type === 'PROGRAMMING' ? 20 : 10 }
+          return response.data
         } else {
           throw new Error(response?.message || '提交失败')
         }
       } catch (error) {
         this.error = error.message || '提交失败'
-        return { success: true, score: 20 }
+        throw error
       } finally {
         this.loading = false
       }

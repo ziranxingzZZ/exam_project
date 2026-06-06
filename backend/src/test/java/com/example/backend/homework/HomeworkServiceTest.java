@@ -27,7 +27,10 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -72,6 +75,10 @@ class HomeworkServiceTest {
     private CodeSimilarityService codeSimilarityService;
     @Mock
     private CodeSimilarityResultMapper codeSimilarityResultMapper;
+    @Mock
+    private StringRedisTemplate redisTemplate;
+    @Mock
+    private ValueOperations<String, String> valueOperations;
 
     @InjectMocks
     private HomeworkService homeworkService;
@@ -91,6 +98,11 @@ class HomeworkServiceTest {
         teacherActor = new ExamUserDetails(TEACHER_ID, "teacher1", "hash", Role.TEACHER, 1, null, List.of());
         studentActor = new ExamUserDetails(STUDENT_ID, "student1", "hash", Role.STUDENT, 1, null, List.of());
         adminActor = new ExamUserDetails(ADMIN_ID, "admin1", "hash", Role.SUPER_ADMIN, 1, null, List.of());
+
+        lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+        lenient().when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
+        lenient().when(redisTemplate.delete(anyString())).thenReturn(true);
+        lenient().when(homeworkClassMapper.selectList(any())).thenReturn(List.of());
     }
 
     // ── Helper methods ──────────────────────────────────────────────────
@@ -697,8 +709,8 @@ class HomeworkServiceTest {
             // Act
             homeworkService.manualGrade(teacherActor, 1L, request);
 
-            // Assert - autoScore=10, manualScore=8, totalScore = min(10+8, 100) = 18
-            assertEquals(18, result.getTotalScore());
+            // Assert - manualScore=8 > 0, totalScore = min(manualScore, 100) = 8 (manual replaces auto)
+            assertEquals(8, result.getTotalScore());
             assertEquals(10, result.getAutoScore());
             assertEquals(8, result.getManualScore());
             verify(homeworkResultMapper).updateById(result);
@@ -960,10 +972,10 @@ class HomeworkServiceTest {
             homeworkService.manualGrade(teacherActor, 1L, request);
 
             // Assert - autoScore = 15 + 50 = 65, manualScore = 10 (only for q200)
-            // totalScore = min(65 + 10, 100) = 75
+            // totalScore = sum of questionTotal = min(10,30) + 50 = 60 (BUG-016 fix: sum of questionTotal instead of manualScore)
             assertEquals(65, result.getAutoScore());
             assertEquals(10, result.getManualScore());
-            assertEquals(75, result.getTotalScore());
+            assertEquals(60, result.getTotalScore());
         }
 
         @Test
@@ -1002,8 +1014,8 @@ class HomeworkServiceTest {
             // Act
             homeworkService.manualGrade(teacherActor, 1L, request);
 
-            // Assert - autoScore=80, manualScore=30, totalScore = min(80+30, 50) = 50
-            assertEquals(50, result.getTotalScore());
+            // Assert - manualScore=30 > 0, totalScore = min(manualScore, 50) = 30 (manual replaces auto)
+            assertEquals(30, result.getTotalScore());
         }
 
         @Test
@@ -1053,10 +1065,10 @@ class HomeworkServiceTest {
             homeworkService.manualGrade(teacherActor, 1L, request);
 
             // Assert - autoScore = 20 + 0 = 20, manualScore = 5 + 60 = 65
-            // totalScore = min(20 + 65, 100) = 85
+            // totalScore = min(manualScore, 100) = 65 (manual replaces auto)
             assertEquals(20, result.getAutoScore());
             assertEquals(65, result.getManualScore());
-            assertEquals(85, result.getTotalScore());
+            assertEquals(65, result.getTotalScore());
         }
 
         @Test
@@ -1177,19 +1189,22 @@ class HomeworkServiceTest {
             cs2.setStudentId(11L);
             when(classStudentMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(cs1, cs2));
 
+            // First call returns empty (no current students), second call returns students (after inserts, for notification)
             HomeworkStudent hs1 = new HomeworkStudent();
             hs1.setHomeworkId(HOMEWORK_ID);
             hs1.setStudentId(10L);
             HomeworkStudent hs2 = new HomeworkStudent();
             hs2.setHomeworkId(HOMEWORK_ID);
             hs2.setStudentId(11L);
-            when(homeworkStudentMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(hs1, hs2));
+            when(homeworkStudentMapper.selectList(any(QueryWrapper.class)))
+                    .thenReturn(List.of())
+                    .thenReturn(List.of(hs1, hs2));
 
             // Act
             homeworkService.publish(teacherActor, HOMEWORK_ID);
 
-            // Assert
-            verify(homeworkStudentMapper).delete(any(QueryWrapper.class)); // clears old students first
+            // Assert - adds class students that aren't already in the list (preserves manually-added students)
+            verify(homeworkStudentMapper, never()).delete(any(QueryWrapper.class));
             verify(homeworkStudentMapper, times(2)).insert(any(HomeworkStudent.class));
             verify(notificationService).sendHomeworkPublishedNotification(
                     eq(HOMEWORK_ID), eq("Test Homework"), anyString(), eq(List.of(10L, 11L)));
@@ -1455,6 +1470,7 @@ class HomeworkServiceTest {
             Homework hw = buildPublishedHomework();
             when(homeworkMapper.selectById(HOMEWORK_ID)).thenReturn(hw);
             mockStudentAuthorized();
+            when(homeworkResultMapper.selectOne(any(QueryWrapper.class))).thenReturn(null);
 
             when(homeworkQuestionMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of());
 

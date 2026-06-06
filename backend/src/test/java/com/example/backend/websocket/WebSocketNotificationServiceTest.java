@@ -226,7 +226,7 @@ class WebSocketNotificationServiceTest {
         @Test
         @DisplayName("成功发送新通知给用户")
         void successSendNewNotification() {
-            notificationService.sendNewNotification(1L, "系统通知", "考试即将开始");
+            notificationService.sendNewNotification(1L, 100L, "系统通知", "考试即将开始");
 
             verify(webSocketHandler).sendToUser(eq(1L), eq("NEW_NOTIFICATION"), any(Map.class));
         }
@@ -236,18 +236,19 @@ class WebSocketNotificationServiceTest {
         void underlyingExceptionSilenced() {
             doThrow(new RuntimeException("推送失败")).when(webSocketHandler).sendToUser(anyLong(), anyString(), any());
 
-            assertDoesNotThrow(() -> notificationService.sendNewNotification(1L, "标题", "内容"));
+            assertDoesNotThrow(() -> notificationService.sendNewNotification(1L, 100L, "标题", "内容"));
         }
 
         @Test
         @DisplayName("通知标题和内容正确传递")
         void titleAndContentPassed() {
-            notificationService.sendNewNotification(1L, "作业提醒", "请按时提交作业");
+            notificationService.sendNewNotification(1L, 100L, "作业提醒", "请按时提交作业");
 
             verify(webSocketHandler).sendToUser(eq(1L), eq("NEW_NOTIFICATION"), argThat(data -> {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> map = (Map<String, Object>) data;
-                return "作业提醒".equals(map.get("title"))
+                return Long.valueOf(100L).equals(map.get("id"))
+                        && "作业提醒".equals(map.get("title"))
                         && "请按时提交作业".equals(map.get("content"));
             }));
         }

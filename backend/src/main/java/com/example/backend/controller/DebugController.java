@@ -17,7 +17,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/debug")
-@PreAuthorize("isAuthenticated()")
+@PreAuthorize("hasAnyRole('TEACHER', 'SUPER_ADMIN')")
 @RateLimit(permits = 15, seconds = 60)
 public class DebugController {
 

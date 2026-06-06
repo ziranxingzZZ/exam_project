@@ -25,9 +25,15 @@ spring:
       charset: UTF-8
       enabled: true
       force: true
+  # 没有 handler 时直接抛 NoHandlerFoundException，由 GlobalExceptionHandler 返回 404
+  mvc:
+    throw-exception-if-no-handler-found: true
+  web:
+    resources:
+      add-mappings: false
   sql:
     init:
-      mode: always
+      mode: ${SQL_INIT_MODE:always}
       schema-locations: classpath:schema.sql
       encoding: UTF-8
   # Redis配置
@@ -97,3 +103,12 @@ plagiarism-check:
   service-url: ${PLAGIARISM_CHECK_SERVICE_URL:}
   api-key: ${PLAGIARISM_CHECK_API_KEY:}
   timeout: ${PLAGIARISM_CHECK_TIMEOUT:30}
+
+---
+spring:
+  config:
+    activate:
+      on-profile: prod
+  sql:
+    init:
+      mode: never

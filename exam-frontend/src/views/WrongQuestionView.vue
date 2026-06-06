@@ -484,7 +484,9 @@ const getTypeLabel = (type) => {
   const labels = {
     'PROGRAMMING': '编程题',
     'SINGLE_CHOICE': '单选题',
-    'MULTIPLE_CHOICE': '多选题'
+    'MULTIPLE_CHOICE': '多选题',
+    'TRUE_FALSE': '判断题',
+    'FILL_BLANK': '填空题'
   }
   return labels[type] || type
 }
@@ -673,12 +675,16 @@ const toggleExplanation = async (questionId) => {
     return
   }
   expandedExplanations.value[questionId] = true
+  const question = wrongQuestions.value.find(q => q.id === questionId)
   if (!questionExplanations.value[questionId]) {
     explanationLoading.value[questionId] = true
     try {
       const response = await wrongQuestionAPI.getDetail(questionId)
       if (response && response.success && response.data) {
-        questionExplanations.value[questionId] = response.data.explanation || response.data.explanationText || '暂无解析'
+        question.explanationText = response.data.explanationText || '暂无解析'
+        question.explanationImageUrl = response.data.explanationImageUrl
+        question._explanationLoaded = true
+        questionExplanations.value[questionId] = question.explanationText
       } else {
         questionExplanations.value[questionId] = '暂无解析'
       }

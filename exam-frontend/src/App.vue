@@ -1,6 +1,6 @@
 <template>
   <div class="app-shell">
-    <div class="topbar">
+    <div v-if="!isExamTaking" class="topbar">
       <div class="topbar-left">
         <el-button
           v-if="showBackButton"
@@ -77,7 +77,7 @@
       </div>
     </div>
 
-    <div class="page">
+    <div class="page" :class="{ 'exam-page': isExamTaking }">
       <router-view v-slot="{ Component }">
         <transition name="fade-slide" mode="out-in">
           <component :is="Component" />
@@ -86,6 +86,7 @@
     </div>
 
     <el-dialog
+      v-if="!isExamTaking"
       v-model="showSessionWarning"
       title="会话即将过期"
       width="400px"
@@ -105,7 +106,7 @@
     </el-dialog>
 
     <!-- 移动端底部导航栏 -->
-    <nav v-if="userStore.user" class="mobile-bottom-nav">
+    <nav v-if="userStore.user && !isExamTaking" class="mobile-bottom-nav">
       <div
         v-for="item in mobileNavItems"
         :key="item.path"
@@ -150,49 +151,80 @@ onTimeout(() => {
   router.push('/login?session=expired')
 })
 
-ws.on('newNotification', (data) => {
-  notificationCenterRef.value?.loadUnreadCount()
-  if (data?.title) {
-    ElNotification({
-      title: data.title,
-      message: data.content || '',
-      type: 'info'
-    })
+let unsubscribeNewNotification = null
+let unsubscribeExamCountdown = null
+let unsubscribeExamPaused = null
+let unsubscribeExamResumed = null
+let unsubscribeExamEnded = null
+let unsubscribeReconnected = null
+
+onMounted(() => {
+  if (localStorage.getItem('token') && !userStore.user) {
+    userStore.loadUserInfo().catch(() => {})
   }
-})
 
-ws.on('examCountdown', (data) => {
-  ElMessage.info(data?.message || `考试倒计时提醒：剩余 ${data?.remainingMinutes ?? ''} 分钟`)
-})
+  unsubscribeNewNotification = ws.on('newNotification', (data) => {
+    notificationCenterRef.value?.loadUnreadCount()
+    if (data?.title) {
+      ElNotification({
+        title: data.title,
+        message: data.content || '',
+        type: 'info'
+      })
+    }
+  })
 
-ws.on('examPaused', (data) => {
-  ElNotification({
-    title: '考试已暂停',
-    message: data?.reason || '考试已被教师暂停',
-    type: 'warning'
+  unsubscribeExamCountdown = ws.on('examCountdown', (data) => {
+    ElMessage.info(data?.message || `考试倒计时提醒：剩余 ${data?.remainingMinutes ?? ''} 分钟`)
+  })
+
+  unsubscribeExamPaused = ws.on('examPaused', (data) => {
+    ElNotification({
+      title: '考试已暂停',
+      message: data?.reason || '考试已被教师暂停',
+      type: 'warning'
+    })
+  })
+
+  unsubscribeExamResumed = ws.on('examResumed', (data) => {
+    ElNotification({
+      title: '考试已恢复',
+      message: data?.message || '考试已恢复，请继续答题',
+      type: 'success'
+    })
+  })
+
+  unsubscribeExamEnded = ws.on('examEnded', (data) => {
+    ElNotification({
+      title: '考试已结束',
+      message: data?.message || '考试已结束',
+      type: 'error'
+    })
+  })
+
+  unsubscribeReconnected = ws.on('reconnected', () => {
+    notificationCenterRef.value?.loadUnreadCount()
   })
 })
 
-ws.on('examResumed', (data) => {
-  ElNotification({
-    title: '考试已恢复',
-    message: data?.message || '考试已恢复，请继续答题',
-    type: 'success'
-  })
-})
-
-ws.on('examEnded', (data) => {
-  ElNotification({
-    title: '考试已结束',
-    message: data?.message || '考试已结束',
-    type: 'error'
-  })
+onUnmounted(() => {
+  if (unsubscribeNewNotification) unsubscribeNewNotification()
+  if (unsubscribeExamCountdown) unsubscribeExamCountdown()
+  if (unsubscribeExamPaused) unsubscribeExamPaused()
+  if (unsubscribeExamResumed) unsubscribeExamResumed()
+  if (unsubscribeExamEnded) unsubscribeExamEnded()
+  if (unsubscribeReconnected) unsubscribeReconnected()
 })
 
 const showBackButton = computed(() => {
   if (route.path === '/') return false
   if (route.path === '/login') return false
   return true
+})
+
+// 考试页面隐藏顶部导航栏和移动端底部导航
+const isExamTaking = computed(() => {
+  return route.name === 'ExamTaking'
 })
 
 const goBack = () => {
@@ -217,13 +249,8 @@ const getRoleLabel = (role) => {
   return map[role] || role
 }
 
-onMounted(() => {
-  if (localStorage.getItem('token') && !userStore.user) {
-    userStore.loadUserInfo().catch(() => {})
-  }
-})
-
 const logout = () => {
+  ws.disconnect()
   userStore.logout()
   ElMessage.success('退出登录成功')
   router.push('/')
@@ -352,6 +379,12 @@ const isMobileNavActive = (item) => {
   max-width: var(--page-max-width);
   margin: 0 auto;
   width: 100%;
+}
+
+.page.exam-page {
+  padding: 0;
+  max-width: none;
+  margin: 0;
 }
 
 /* Page transition animations */

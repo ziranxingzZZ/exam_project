@@ -263,10 +263,9 @@
                           :is="currentQuestion.type === 'MULTIPLE_CHOICE' ? 'el-checkbox' : 'el-radio'"
                           v-for="(opt, idx) in currentQuestion.choiceOptions"
                           :key="idx"
-                          :label="currentQuestion.type === 'MULTIPLE_CHOICE' ? String.fromCharCode(65 + idx) : String.fromCharCode(65 + idx)"
+                          :label="String.fromCharCode(65 + idx)"
                           class="choice-item"
                         >
-                          <span class="choice-label">{{ String.fromCharCode(65 + idx) }}.</span>
                           <span class="choice-text">{{ opt }}</span>
                         </component>
                       </component>
@@ -426,7 +425,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick, watch, shallowRef } from 'vue'
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick, watch, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox, ElNotification } from 'element-plus'
 import {
@@ -449,8 +448,8 @@ const languageId = ref(71)
 const codeDrafts = ref({})
 const choiceAnswers = ref({})
 const fillBlankAnswers = ref({})
-const submittedQuestions = ref(new Set())
-const markedQuestions = ref(new Set())
+const submittedQuestions = reactive(new Set())
+const markedQuestions = reactive(new Set())
 const running = ref(false)
 const submitting = ref(false)
 const submittingExam = ref(false)
@@ -473,16 +472,26 @@ let autoSaveTimer = null
 // WebSocket 集成
 const ws = useWebSocket()
 
-// 监听考试倒计时事件
-ws.on('examCountdown', (data) => {
-  if (data?.remainingSeconds != null) {
-    remainingSeconds.value = data.remainingSeconds
+// 保存WS回调取消函数
+const wsUnsubscribers = []
+
+// 监听考试倒计时事件（服务端校准，不直接覆盖本地计时）
+wsUnsubscribers.push(ws.on('examCountdown', (data) => {
+  if (data?.remainingSeconds !== undefined && data.remainingSeconds > 0) {
+    // 仅在校准偏差超过5秒时才修正本地计时
+    const diff = Math.abs(remainingSeconds.value - data.remainingSeconds)
+    if (diff > 5) {
+      remainingSeconds.value = data.remainingSeconds
+    }
+    const minutes = Math.floor(data.remainingSeconds / 60)
+    if ([30, 15, 5, 1].includes(minutes) && data.remainingSeconds % 60 === 0) {
+      ElMessage.warning(`距离考试结束还有 ${minutes} 分钟`)
+    }
   }
-  ElMessage.info(data?.message || `考试倒计时提醒：剩余 ${data?.remainingMinutes ?? ''} 分钟`)
-})
+}))
 
 // 监听考试暂停事件
-ws.on('examPaused', (data) => {
+wsUnsubscribers.push(ws.on('examPaused', (data) => {
   isExamPaused.value = true
   pauseReason.value = data?.reason || '考试已被教师暂停'
   // 暂停计时器
@@ -490,10 +499,10 @@ ws.on('examPaused', (data) => {
     clearInterval(timer)
     timer = null
   }
-})
+}))
 
 // 监听考试恢复事件
-ws.on('examResumed', (data) => {
+wsUnsubscribers.push(ws.on('examResumed', (data) => {
   isExamPaused.value = false
   pauseReason.value = ''
   // 恢复计时器
@@ -501,10 +510,10 @@ ws.on('examResumed', (data) => {
     startTimer()
   }
   ElMessage.success(data?.message || '考试已恢复，请继续答题')
-})
+}))
 
 // 监听考试结束事件
-ws.on('examEnded', (data) => {
+wsUnsubscribers.push(ws.on('examEnded', (data) => {
   if (!hasAutoSubmitted) {
     hasAutoSubmitted = true
     ElMessageBox.alert(data?.message || '考试已结束，系统自动交卷', '考试结束', {
@@ -514,17 +523,17 @@ ws.on('examEnded', (data) => {
       submitExam()
     })
   }
-})
+}))
 
 // 监听异常告警事件
-ws.on('anomalyAlert', (data) => {
+wsUnsubscribers.push(ws.on('anomalyAlert', (data) => {
   ElNotification({
     title: '异常行为警告',
     message: data?.message || '检测到异常登录，请确认是否为本人操作',
     type: 'warning',
     duration: 8000
   })
-})
+}))
 
 // 手动暂存草稿
 const manualSaveDraft = async () => {
@@ -534,8 +543,8 @@ const manualSaveDraft = async () => {
 
 const currentQuestion = computed(() => questions.value[currentIndex.value])
 const totalQuestions = computed(() => questions.value.length)
-const answeredCount = computed(() => submittedQuestions.value.size)
-const markedCount = computed(() => markedQuestions.value.size)
+const answeredCount = computed(() => submittedQuestions.size)
+const markedCount = computed(() => markedQuestions.size)
 const unansweredCount = computed(() => totalQuestions.value - answeredCount.value)
 const progressPercentage = computed(() => Math.round((answeredCount.value / totalQuestions.value) * 100))
 const progressColor = computed(() => {
@@ -780,6 +789,18 @@ const loadExam = async () => {
 
       // 异步加载草稿（不阻塞主流程）
       loadDrafts().catch(() => {})
+
+      // 如果学生已有参与记录（已开始过考试），跳过考试说明并启动考试流程
+      if (res.data.participant || res.data.startedAt) {
+        showExamIntro.value = false
+        startTimer()
+        startAutoSave()
+        startMonitoring()
+        setupAntiCheat()
+        if (examInfo.value?.enableFullscreen !== false) {
+          enterFullscreen()
+        }
+      }
     } else {
       error.value = res?.message || '获取试卷失败，请稍后重试'
     }
@@ -805,14 +826,15 @@ const loadExam = async () => {
 }
 
 const startExam = async () => {
+  // 先同步进入全屏（必须在用户点击事件中直接调用，否则浏览器可能阻止）
+  if (examInfo.value?.enableFullscreen !== false) {
+    enterFullscreen()
+  }
   showExamIntro.value = false
   startTimer()
   startAutoSave()
   await startMonitoring()
   setupAntiCheat()
-  if (examInfo.value?.enableFullscreen !== false) {
-    enterFullscreen()
-  }
 }
 
 let heartbeatInterval = null
@@ -860,14 +882,27 @@ const setupAntiCheat = () => {
 }
 
 const enterFullscreen = () => {
+  const elem = document.documentElement
   if (!document.fullscreenElement) {
-    document.documentElement.requestFullscreen().then(() => {
-      isFullscreen.value = true
-    }).catch(() => {
-      if (examInfo.value?.enableFullscreen) {
-        ElMessage.warning('请按 F11 或点击全屏按钮进入全屏模式')
-      }
-    })
+    const requestFn = elem.requestFullscreen || elem.webkitRequestFullscreen || elem.msRequestFullscreen
+    if (requestFn) {
+      requestFn.call(elem).then(() => {
+        isFullscreen.value = true
+      }).catch(() => {
+        // 全屏请求被拒绝，延迟重试一次
+        setTimeout(() => {
+          if (!document.fullscreenElement && !showExamIntro.value) {
+            requestFn.call(elem).then(() => {
+              isFullscreen.value = true
+            }).catch(() => {
+              ElMessage.warning('请按 F11 进入全屏模式，或点击顶部全屏按钮')
+            })
+          }
+        }, 300)
+      })
+    } else {
+      ElMessage.warning('您的浏览器不支持全屏，请按 F11 手动全屏')
+    }
   }
 }
 
@@ -881,40 +916,46 @@ const handleKeyDown = (e) => {
 }
 
 const handleFullscreenChange = async () => {
+  if (isExamPaused.value) return
   if (!document.fullscreenElement && !showExamIntro.value) {
     isFullscreen.value = false
-    
+
     if (hasAutoSubmitted) return
-    
-    try {
-      const res = await examMonitoringAPI.recordScreenSwitch(examId.value)
-      examTakingAPI.reportViolation({
-        examId: examId.value,
-        violationType: 'SCREEN_SWITCH',
-        description: '检测到退出全屏'
-      }).catch(() => {})
-      if (res?.success && res.data) {
-        switchScreenCount.value = res.data.currentCount
-        const remaining = res.data.remaining
-        
-        if (res.data.exceeded) {
-          if (res.data.autoSubmit) {
-            ElMessage.error('切屏次数超限，系统将自动交卷！')
-            hasAutoSubmitted = true
-            setTimeout(() => submitExam(), 1500)
+
+    // 防抖：500ms内不重复记录（避免与visibilitychange重复触发）
+    const now = Date.now()
+    if (now - lastScreenSwitchTime >= 500) {
+      lastScreenSwitchTime = now
+      try {
+        const res = await examMonitoringAPI.recordScreenSwitch(examId.value)
+        examTakingAPI.reportViolation({
+          examId: examId.value,
+          violationType: 'SCREEN_SWITCH',
+          description: '检测到退出全屏'
+        }).catch(() => {})
+        if (res?.success && res.data) {
+          switchScreenCount.value = res.data.currentCount
+          const remaining = res.data.remaining
+
+          if (res.data.exceeded) {
+            if (res.data.autoSubmit) {
+              ElMessage.error('切屏次数超限，系统将自动交卷！')
+              hasAutoSubmitted = true
+              setTimeout(() => submitExam(), 1500)
+            } else {
+              ElMessage.error(`切屏次数已达上限(${maxSwitchCount.value}次)，请勿继续切屏！`)
+            }
           } else {
-            ElMessage.error(`切屏次数已达上限(${maxSwitchCount.value}次)，请勿继续切屏！`)
+            ElMessage.warning(`检测到退出全屏，已记录！剩余${remaining}次机会`)
           }
         } else {
-          ElMessage.warning(`检测到退出全屏，已记录！剩余${remaining}次机会`)
+          ElMessage.warning(`检测到退出全屏，已记录！建议保持全屏模式`)
         }
-      } else {
-        ElMessage.warning(`检测到退出全屏，已记录！建议保持全屏模式`)
+      } catch (error) {
+        // record fullscreen exit failed silently
       }
-    } catch (error) {
-      // record fullscreen exit failed silently
     }
-    
+
     if (examInfo.value?.enableFullscreen !== false && !hasAutoSubmitted) {
       setTimeout(() => {
         enterFullscreen()
@@ -926,10 +967,17 @@ const handleFullscreenChange = async () => {
 }
 
 let switchScreenLeaveTime = null
+let lastScreenSwitchTime = 0
 
 const handleVisibilityChange = async () => {
+  if (isExamPaused.value) return
   if (document.hidden && !showExamIntro.value && !hasAutoSubmitted) {
-    switchScreenLeaveTime = Date.now()
+    // 防抖：500ms内不重复记录
+    const now = Date.now()
+    if (now - lastScreenSwitchTime < 500) return
+    lastScreenSwitchTime = now
+
+    switchScreenLeaveTime = now
     try {
       const res = await examMonitoringAPI.recordScreenSwitch(examId.value)
       examTakingAPI.reportViolation({
@@ -995,6 +1043,7 @@ const cleanupAntiCheat = () => {
   document.removeEventListener('copy', handleCopyPaste)
   document.removeEventListener('paste', handleCopyPaste)
   document.removeEventListener('cut', handleCopyPaste)
+  document.removeEventListener('fullscreenchange', handleFullscreenChange)
   document.removeEventListener('keydown', handleKeyDown)
   if (heartbeatInterval) {
     clearInterval(heartbeatInterval)
@@ -1015,11 +1064,16 @@ const startTimer = () => {
       }
     } else {
       clearInterval(timer)
-      ElMessageBox.alert('考试时间到，系统将自动交卷', '时间到', {
-        confirmButtonText: '确定',
-        type: 'warning'
-      }).then(() => {
-        submitExam()
+      timer = null
+      if (hasAutoSubmitted) return
+      submitExam().then(() => {
+        hasAutoSubmitted = true
+        ElMessageBox.alert('考试时间已到，系统已自动交卷', '考试结束', {
+          confirmButtonText: '确定',
+          type: 'warning'
+        })
+      }).catch(() => {
+        ElMessage.error('自动交卷失败，请手动提交')
       })
     }
   }, 1000)
@@ -1039,7 +1093,7 @@ const saveDrafts = async () => {
     codeDrafts: codeDrafts.value,
     choiceAnswers: choiceAnswers.value,
     fillBlankAnswers: fillBlankAnswers.value,
-    markedQuestions: Array.from(markedQuestions.value),
+    markedQuestions: Array.from(markedQuestions),
     currentIndex: currentIndex.value
   }
   localStorage.setItem(`exam-draft-${route.params.examId}`, JSON.stringify(data))
@@ -1076,7 +1130,10 @@ const loadDrafts = async () => {
       if (data.codeDrafts) codeDrafts.value = data.codeDrafts
       if (data.choiceAnswers) choiceAnswers.value = data.choiceAnswers
       if (data.fillBlankAnswers) fillBlankAnswers.value = data.fillBlankAnswers
-      if (data.markedQuestions) markedQuestions.value = new Set(data.markedQuestions)
+      if (data.markedQuestions) {
+        markedQuestions.clear()
+        data.markedQuestions.forEach(id => markedQuestions.add(id))
+      }
       if (data.currentIndex >= 0) currentIndex.value = data.currentIndex
     } catch (e) {
       // local draft parse failed
@@ -1101,7 +1158,7 @@ const loadDrafts = async () => {
         codeDrafts: codeDrafts.value,
         choiceAnswers: choiceAnswers.value,
         fillBlankAnswers: fillBlankAnswers.value,
-        markedQuestions: Array.from(markedQuestions.value),
+        markedQuestions: Array.from(markedQuestions),
         currentIndex: currentIndex.value
       }))
     }
@@ -1176,10 +1233,10 @@ const nextQuestion = () => {
 
 const toggleMark = () => {
   if (!currentQuestion.value) return
-  if (markedQuestions.value.has(currentQuestion.value.id)) {
-    markedQuestions.value.delete(currentQuestion.value.id)
+  if (markedQuestions.has(currentQuestion.value.id)) {
+    markedQuestions.delete(currentQuestion.value.id)
   } else {
-    markedQuestions.value.add(currentQuestion.value.id)
+    markedQuestions.add(currentQuestion.value.id)
   }
   saveDrafts()
 }
@@ -1326,25 +1383,27 @@ const runCode = async () => {
 
 const submitCode = async () => {
   if (!currentQuestion.value) return
-  
-  const code = editor.value ? editor.value.getValue() : (codeDrafts.value[currentQuestion.value.id] || '')
+
+  // 在await之前捕获当前题目ID，避免异步操作期间用户切换题目导致ID变化
+  const questionId = currentQuestion.value.id
+  const code = editor.value ? editor.value.getValue() : (codeDrafts.value[questionId] || '')
   if (!code.trim()) {
     ElMessage.warning('请先输入代码再提交')
     return
   }
-  
+
   submitting.value = true
 
   try {
     const examId = route.params.examId
     const res = await examTakingAPI.submit(examId, {
-      questionId: currentQuestion.value.id,
+      questionId: questionId,
       sourceCode: code,
       languageId: languageId.value
     })
 
     if (res?.success) {
-      submittedQuestions.value.add(currentQuestion.value.id)
+      submittedQuestions.add(questionId)
       ElMessage.success('提交成功')
       saveDrafts()
     } else {
@@ -1365,8 +1424,11 @@ const submitCode = async () => {
 
 const submitChoice = async () => {
   if (!currentQuestion.value) return
-  const answer = choiceAnswers.value[currentQuestion.value.id]
-  
+
+  // 在await之前捕获当前题目ID，避免异步操作期间用户切换题目导致ID变化
+  const questionId = currentQuestion.value.id
+  const answer = choiceAnswers.value[questionId]
+
   if (currentQuestion.value.type === 'MULTIPLE_CHOICE') {
     if (!answer || answer.length === 0) {
       ElMessage.warning('请选择答案')
@@ -1383,15 +1445,15 @@ const submitChoice = async () => {
   try {
     const examId = route.params.examId
     const data = {
-      questionId: currentQuestion.value.id,
-      selectedOption: currentQuestion.value.type === 'MULTIPLE_CHOICE' 
-        ? (Array.isArray(answer) ? answer.join(',') : answer) 
+      questionId: questionId,
+      selectedOption: currentQuestion.value.type === 'MULTIPLE_CHOICE'
+        ? (Array.isArray(answer) ? answer.join(',') : answer)
         : answer
     }
     const res = await examTakingAPI.submit(examId, data)
 
     if (res?.success) {
-      submittedQuestions.value.add(currentQuestion.value.id)
+      submittedQuestions.add(questionId)
       ElMessage.success('提交成功')
       saveDrafts()
     } else {
@@ -1416,7 +1478,10 @@ const onFillBlankChange = () => {
 
 const submitFillBlank = async () => {
   if (!currentQuestion.value) return
-  const answer = fillBlankAnswers.value[currentQuestion.value.id]
+
+  // 在await之前捕获当前题目ID，避免异步操作期间用户切换题目导致ID变化
+  const questionId = currentQuestion.value.id
+  const answer = fillBlankAnswers.value[questionId]
   if (!answer || !answer.trim()) {
     ElMessage.warning('请输入答案')
     return
@@ -1426,13 +1491,13 @@ const submitFillBlank = async () => {
   try {
     const examId = route.params.examId
     const data = {
-      questionId: currentQuestion.value.id,
+      questionId: questionId,
       selectedOption: answer.trim()
     }
     const res = await examTakingAPI.submit(examId, data)
 
     if (res?.success) {
-      submittedQuestions.value.add(currentQuestion.value.id)
+      submittedQuestions.add(questionId)
       ElMessage.success('提交成功')
       saveDrafts()
     } else {
@@ -1455,11 +1520,19 @@ const submitExam = async () => {
   submittingExam.value = true
   try {
     const examId = route.params.examId
-    
+
     const res = await examTakingAPI.finish(examId)
 
     if (res?.success) {
       localStorage.removeItem(`exam-draft-${route.params.examId}`)
+      // 自动退出全屏（避免考试结束后浏览器仍处于全屏状态）
+      if (document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement) {
+        const exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen
+        if (exitFn) {
+          try { exitFn.call(document).catch(() => {}) } catch (_) { /* ignore */ }
+        }
+      }
+      isFullscreen.value = false
       ElMessage.success('交卷成功')
       router.push(`/exam/${examId}/result`)
     } else {
@@ -1489,7 +1562,7 @@ const submitExam = async () => {
     } else if (!navigator.onLine) {
       errorMsg = '网络连接失败，请检查网络'
     }
-    
+
     ElMessage.error(errorMsg)
   } finally {
     submittingExam.value = false
@@ -1527,8 +1600,17 @@ watch(languageId, (newVal) => {
   }
 })
 
+// 防止意外关闭浏览器
+const handleBeforeUnload = (e) => {
+  if (!hasAutoSubmitted && examInfo.value) {
+    e.preventDefault()
+    e.returnValue = ''
+  }
+}
+
 onMounted(() => {
   loadExam()
+  window.addEventListener('beforeunload', handleBeforeUnload)
 })
 
 onUnmounted(() => {
@@ -1539,8 +1621,22 @@ onUnmounted(() => {
     editor.value = null
   }
   cleanupAntiCheat()
+  // 取消WS回调订阅
+  wsUnsubscribers.forEach(unsub => { if (typeof unsub === 'function') unsub() })
+  wsUnsubscribers.length = 0
   // 离开考试 WebSocket 房间
   ws.leaveExam(examId.value)
+  window.removeEventListener('beforeunload', handleBeforeUnload)
+  // 防御性退出全屏（覆盖组件销毁、用户直接关闭标签页等异常路径）
+  try {
+    if (document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement) {
+      const exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen
+      if (exitFn) {
+        exitFn.call(document).catch(() => {})
+      }
+    }
+  } catch (_) { /* ignore */ }
+  isFullscreen.value = false
 })
 </script>
 
@@ -2117,6 +2213,15 @@ onUnmounted(() => {
   border-radius: var(--radius-md);
   transition: all var(--transition-fast);
   border: 2px solid transparent;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.choice-item :deep(.el-radio__label),
+.choice-item :deep(.el-checkbox__label) {
+  white-space: normal;
+  word-break: break-word;
+  line-height: var(--line-height-relaxed);
 }
 
 .choice-item:hover {
@@ -2130,16 +2235,11 @@ onUnmounted(() => {
   box-shadow: 0 0 0 2px var(--color-primary-light-7);
 }
 
-.choice-label {
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-primary);
-  margin-right: var(--spacing-3);
-  min-width: 25px;
-}
-
 .choice-text {
   color: var(--color-text-primary);
   line-height: var(--line-height-relaxed);
+  white-space: normal;
+  word-break: break-word;
 }
 
 .fill-blank-section {

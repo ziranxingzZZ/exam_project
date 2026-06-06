@@ -1,5 +1,5 @@
 <template>
-  <div class="audit-log-page">
+  <div class="audit-log-page" v-if="userStore.userRole === 'SUPER_ADMIN'">
     <!-- 归档统计卡片 -->
     <div class="stats-row">
       <el-card class="stat-card" shadow="hover">
@@ -27,6 +27,9 @@
           <el-button type="warning" @click="showCleanDialog">
             <el-icon><Delete /></el-icon>清理日志
           </el-button>
+          <el-button type="success" @click="exportLogs">
+            <el-icon><Download /></el-icon>导出日志
+          </el-button>
         </div>
       </template>
 
@@ -44,6 +47,18 @@
             <el-option label="题库管理" value="QUESTION" />
             <el-option label="系统配置" value="SYSTEM" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="日期范围">
+          <el-date-picker
+            v-model="filters.dateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            format="YYYY-MM-DD"
+            value-format="YYYY-MM-DD"
+            style="width: 260px"
+          />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="loadLogs">查询</el-button>
@@ -72,6 +87,18 @@
       </el-table>
 
       <el-empty v-if="!loading && logs.length === 0" description="暂无日志" />
+
+      <div class="pagination-row">
+        <el-pagination
+          v-model:current-page="pagination.page"
+          v-model:page-size="pagination.size"
+          :page-sizes="[10, 20, 50, 100]"
+          :total="pagination.total"
+          layout="total, sizes, prev, pager, next, jumper"
+          @size-change="handleSizeChange"
+          @current-change="handlePageChange"
+        />
+      </div>
     </el-card>
 
     <!-- 日志详情对话框 -->
@@ -118,11 +145,20 @@
 import { ref, reactive, onMounted } from 'vue'
 import { auditLogAPI } from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Delete } from '@element-plus/icons-vue'
+import { Delete, Download } from '@element-plus/icons-vue'
+import { useUserStore } from '../store/user'
 
+const userStore = useUserStore()
 const loading = ref(false)
 const logs = ref([])
-const filters = reactive({ username: '', module: '' })
+const filters = reactive({ username: '', module: '', dateRange: null })
+
+// 分页
+const pagination = reactive({
+  page: 1,
+  size: 10,
+  total: 0
+})
 
 // 日志详情
 const detailDialogVisible = ref(false)
@@ -144,20 +180,39 @@ const archiveStats = reactive({
 const loadLogs = async () => {
   loading.value = true
   try {
-    let res
-    if (filters.username) {
-      res = await auditLogAPI.listByUser(filters.username)
-    } else if (filters.module) {
-      res = await auditLogAPI.listByModule(filters.module)
-    } else {
-      res = await auditLogAPI.list()
+    const params = {
+      page: pagination.page,
+      size: pagination.size
     }
-    logs.value = res.data || []
+    if (filters.username) {
+      params.username = filters.username
+    }
+    if (filters.module) {
+      params.module = filters.module
+    }
+    if (filters.dateRange && filters.dateRange.length === 2) {
+      params.startDate = filters.dateRange[0]
+      params.endDate = filters.dateRange[1]
+    }
+    const res = await auditLogAPI.page(params)
+    logs.value = res.data?.records || []
+    pagination.total = res.data?.total || 0
   } catch (e) {
     ElMessage.error('加载失败：' + (e.response?.data?.message || e.message))
   } finally {
     loading.value = false
   }
+}
+
+const handleSizeChange = (size) => {
+  pagination.size = size
+  pagination.page = 1
+  loadLogs()
+}
+
+const handlePageChange = (page) => {
+  pagination.page = page
+  loadLogs()
 }
 
 const loadArchiveStats = async () => {
@@ -219,6 +274,45 @@ const formatDate = (dateStr) => {
   return new Date(dateStr).toLocaleString('zh-CN')
 }
 
+const exportLogs = async () => {
+  try {
+    const params = {}
+    if (filters.username) params.username = filters.username
+    if (filters.module) params.module = filters.module
+    if (filters.dateRange && filters.dateRange.length === 2) {
+      params.startDate = filters.dateRange[0]
+      params.endDate = filters.dateRange[1]
+    }
+    const res = await auditLogAPI.list(params)
+    const data = res.data || []
+    if (data.length === 0) {
+      ElMessage.warning('没有可导出的日志')
+      return
+    }
+    const headers = ['ID', '操作用户', '模块', '操作', '描述', 'IP地址', '时间']
+    const rows = data.map(row => [
+      row.id,
+      row.username,
+      row.module,
+      row.action,
+      row.description,
+      row.ipAddress,
+      formatDate(row.createdAt)
+    ])
+    const csvContent = [headers, ...rows].map(r => r.join(',')).join('\n')
+    const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success('导出成功')
+  } catch (e) {
+    ElMessage.error('导出失败：' + (e.response?.data?.message || e.message))
+  }
+}
+
 onMounted(() => {
   loadLogs()
   loadArchiveStats()
@@ -265,5 +359,11 @@ onMounted(() => {
 .stat-label {
   font-size: var(--font-size-sm);
   color: var(--color-text-placeholder);
+}
+
+.pagination-row {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--spacing-4);
 }
 </style>

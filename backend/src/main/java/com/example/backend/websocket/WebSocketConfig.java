@@ -4,6 +4,7 @@ import com.example.backend.security.JwtTokenService;
 import com.example.backend.user.ExamUser;
 import com.example.backend.user.Role;
 import io.jsonwebtoken.Claims;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
@@ -23,6 +24,9 @@ public class WebSocketConfig implements WebSocketConfigurer {
     private final ExamWebSocketHandler examWebSocketHandler;
     private final JwtTokenService jwtTokenService;
 
+    @Value("${app.cors.allowed-origins:*}")
+    private String corsOrigins;
+
     public WebSocketConfig(ExamWebSocketHandler examWebSocketHandler, JwtTokenService jwtTokenService) {
         this.examWebSocketHandler = examWebSocketHandler;
         this.jwtTokenService = jwtTokenService;
@@ -31,7 +35,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
     @Override
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
         registry.addHandler(examWebSocketHandler, "/ws")
-                .setAllowedOriginPatterns("*")
+                .setAllowedOriginPatterns(corsOrigins)
                 .addInterceptors(new ExamHandshakeInterceptor(jwtTokenService))
                 .withSockJS();
     }

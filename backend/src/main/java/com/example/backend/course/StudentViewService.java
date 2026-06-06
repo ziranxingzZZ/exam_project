@@ -16,6 +16,7 @@ import com.example.backend.course.dto.NotificationSummary;
 import com.example.backend.exam.Exam;
 import com.example.backend.exam.ExamClass;
 import com.example.backend.homework.Homework;
+import com.example.backend.mapper.ClassMapper;
 import com.example.backend.mapper.CourseTeacherMapper;
 import com.example.backend.mapper.ClassStudentMapper;
 import com.example.backend.mapper.CourseNoticeMapper;
@@ -44,6 +45,7 @@ public class StudentViewService {
     private final CourseService courseService;
     private final ClassService classService;
     private final ExamUserService userService;
+    private final ClassMapper classMapper;
     private final CourseTeacherMapper courseTeacherMapper;
     private final ClassStudentMapper classStudentMapper;
     private final CourseNoticeMapper courseNoticeMapper;
@@ -55,6 +57,7 @@ public class StudentViewService {
     public StudentViewService(CourseService courseService,
                                ClassService classService,
                                ExamUserService userService,
+                               ClassMapper classMapper,
                                CourseTeacherMapper courseTeacherMapper,
                                ClassStudentMapper classStudentMapper,
                                CourseNoticeMapper courseNoticeMapper,
@@ -65,6 +68,7 @@ public class StudentViewService {
         this.courseService = courseService;
         this.classService = classService;
         this.userService = userService;
+        this.classMapper = classMapper;
         this.courseTeacherMapper = courseTeacherMapper;
         this.classStudentMapper = classStudentMapper;
         this.courseNoticeMapper = courseNoticeMapper;
@@ -135,14 +139,14 @@ public class StudentViewService {
                 new QueryWrapper<ClassStudent>()
                         .eq("student_id", student.getUserId())
         ).stream().map(ClassStudent::getClassId).toList();
-        
-        if (classIds.isEmpty()) {
-            return List.of();
-        }
-        
-        return classIds.stream()
-                .map(classService::getByIdOrThrow)
-                .collect(Collectors.toList());
+
+        if (classIds.isEmpty()) { return List.of(); }
+
+        return classMapper.selectList(
+                new QueryWrapper<Class>()
+                        .in("id", classIds)
+                        .eq("deleted", 0)
+        );
     }
 
     public CourseDashboard getCourseDashboard(ExamUserDetails student, Long courseId) {

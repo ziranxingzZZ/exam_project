@@ -67,11 +67,11 @@ public class DeadlineReminderTask {
 
             for (Exam exam : exams) {
             String dedupKey = "reminder:exam:" + exam.getId() + ":" + now.toLocalDate();
-            if (Boolean.TRUE.equals(redisTemplate.hasKey(dedupKey))) {
+            Boolean set = redisTemplate.opsForValue().setIfAbsent(dedupKey, "1", 25, java.util.concurrent.TimeUnit.HOURS);
+            if (!Boolean.TRUE.equals(set)) {
                 continue;
             }
             remindExam(exam);
-            redisTemplate.opsForValue().set(dedupKey, "1", 25, java.util.concurrent.TimeUnit.HOURS);
         }
         } catch (Exception e) {
             log.error("考试提醒任务执行失败", e);
@@ -121,11 +121,11 @@ public class DeadlineReminderTask {
 
             for (Homework hw : homeworks) {
                 String dedupKey = "reminder:homework:" + hw.getId() + ":" + now.toLocalDate();
-                if (Boolean.TRUE.equals(redisTemplate.hasKey(dedupKey))) {
+                Boolean set = redisTemplate.opsForValue().setIfAbsent(dedupKey, "1", 25, java.util.concurrent.TimeUnit.HOURS);
+                if (!Boolean.TRUE.equals(set)) {
                     continue;
                 }
                 remindHomework(hw);
-                redisTemplate.opsForValue().set(dedupKey, "1", 25, java.util.concurrent.TimeUnit.HOURS);
             }
         } catch (Exception e) {
             log.error("作业提醒任务执行失败", e);
@@ -140,6 +140,11 @@ public class DeadlineReminderTask {
 
         for (HomeworkStudent hs : homeworkStudents) {
             try {
+                // Skip students who have already submitted
+                if (hs.getSubmittedAt() != null) {
+                    continue;
+                }
+
                 ExamUser user = examUserMapper.selectById(hs.getStudentId());
                 if (user == null) continue;
 

@@ -165,8 +165,8 @@ class ExamCountdownTaskTest {
         }
 
         @Test
-        @DisplayName("参与者deadlineAt为null时，不发送个人提醒")
-        void participantWithNullDeadlineAt_shouldSkipPersonalReminder() {
+        @DisplayName("参与者deadlineAt为null时，使用全局剩余时间发送个人倒计时")
+        void participantWithNullDeadlineAt_shouldUseGlobalRemainingTime() {
             LocalDateTime now = LocalDateTime.now();
             LocalDateTime endAt = now.plusMinutes(3);
             Exam exam = buildExam(1L, "IN_PROGRESS", now.minusHours(1), endAt);
@@ -178,7 +178,9 @@ class ExamCountdownTaskTest {
 
             task.pushCountdown();
 
-            verify(wsService, never()).sendToUser(anyLong(), eq("EXAM_ENDING_SOON"), any());
+            // deadlineAt为null时回退到全局剩余时间，应发送COUNTDOWN和EXAM_ENDING_SOON
+            verify(wsService).sendToUser(eq(10L), eq("COUNTDOWN"), any());
+            verify(wsService).sendToUser(eq(10L), eq("EXAM_ENDING_SOON"), any());
         }
 
         @Test
@@ -240,7 +242,7 @@ class ExamCountdownTaskTest {
         }
 
         @Test
-        @DisplayName("推送个人提醒异常时，不影响其他参与者")
+        @DisplayName("推送个人倒计时异常时，不影响其他参与者")
         void exceptionInPersonalReminder_shouldNotAffectOtherParticipants() {
             LocalDateTime now = LocalDateTime.now();
             LocalDateTime endAt = now.plusMinutes(3);
@@ -251,28 +253,33 @@ class ExamCountdownTaskTest {
 
             when(examMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(exam));
             when(participantMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(p1, p2));
-            // 第一个参与者推送失败
+            // 第一个参与者推送COUNTDOWN失败
             doThrow(new RuntimeException("推送失败"))
-                    .when(wsService).sendToUser(eq(10L), eq("EXAM_ENDING_SOON"), any());
+                    .when(wsService).sendToUser(eq(10L), eq("COUNTDOWN"), any());
 
             task.pushCountdown();
 
-            // 第二个参与者仍应收到提醒
-            verify(wsService).sendToUser(eq(11L), eq("EXAM_ENDING_SOON"), any());
+            // 第二个参与者仍应收到倒计时
+            verify(wsService).sendToUser(eq(11L), eq("COUNTDOWN"), any());
         }
 
         @Test
-        @DisplayName("剩余时间超过5分钟时，不查询参与者也不发送个人提醒")
-        void remainingMoreThan5Minutes_shouldNotQueryParticipants() {
+        @DisplayName("剩余时间超过5分钟时，仍查询参与者并发送个人倒计时，但不发送即将结束提醒")
+        void remainingMoreThan5Minutes_shouldQueryParticipantsButNotSendEndingSoon() {
             LocalDateTime now = LocalDateTime.now();
             Exam exam = buildExam(1L, "IN_PROGRESS", now.minusHours(1), now.plusHours(1));
 
+            ExamParticipant p = buildParticipant(1L, 10L, now.plusMinutes(30), null);
+
             when(examMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(exam));
+            when(participantMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(p));
 
             task.pushCountdown();
 
             verify(wsService).sendExamCountdown(eq(1L), anyLong());
-            verify(participantMapper, never()).selectList(any(QueryWrapper.class));
+            verify(participantMapper).selectList(any(QueryWrapper.class));
+            // 个人剩余时间超过5分钟，应发送COUNTDOWN但不发送EXAM_ENDING_SOON
+            verify(wsService).sendToUser(eq(10L), eq("COUNTDOWN"), any());
             verify(wsService, never()).sendToUser(anyLong(), eq("EXAM_ENDING_SOON"), any());
         }
     }

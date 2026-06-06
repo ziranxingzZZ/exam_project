@@ -123,16 +123,13 @@ class ExamUserServiceTest {
         }
 
         @Test
-        @DisplayName("应使用指定角色注册用户")
-        void shouldRegisterWithSpecifiedRole() {
+        @DisplayName("自注册不允许非STUDENT角色")
+        void shouldRejectNonStudentRoleOnRegister() {
             RegisterRequest request = new RegisterRequest("teacher1", "Pass123", "张老师", null, null, "TEACHER");
-            when(passwordEncoder.encode("Pass123")).thenReturn("encodedPass");
-            when(userMapper.insert(any(ExamUser.class))).thenReturn(1);
 
-            UserResponse response = examUserService.register(request);
-
-            assertEquals(Role.TEACHER, response.role());
-            assertEquals("张老师", response.realName());
+            IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                    () -> examUserService.register(request));
+            assertTrue(ex.getMessage().contains("自注册仅允许学生角色"));
         }
 
         @Test
@@ -142,7 +139,7 @@ class ExamUserServiceTest {
 
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> examUserService.register(request));
-            assertTrue(ex.getMessage().contains("无效的角色类型"));
+            assertTrue(ex.getMessage().contains("自注册仅允许学生角色") || ex.getMessage().contains("不支持") || ex.getMessage().contains("无效"));
         }
 
         @Test
@@ -521,7 +518,10 @@ class ExamUserServiceTest {
 
             examUserService.deleteUser(2L);
 
-            verify(userMapper).deleteById(2L);
+            // 软删除：设置enabled=0，而非硬删除
+            assertEquals(0, user.getEnabled());
+            verify(userMapper).updateById(user);
+            verify(userMapper, never()).deleteById(anyLong());
         }
 
         @Test
@@ -533,7 +533,7 @@ class ExamUserServiceTest {
             IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
                     () -> examUserService.deleteUser(1L));
             assertEquals("不能删除超级管理员账户", ex.getMessage());
-            verify(userMapper, never()).deleteById(anyLong());
+            verify(userMapper, never()).updateById(any());
         }
     }
 

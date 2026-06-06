@@ -1,6 +1,7 @@
 <template>
   <div class="system-config-page">
-    <el-card>
+    <template v-if="userStore.userRole === 'SUPER_ADMIN'">
+    <el-card v-loading="loading">
       <template #header>
         <h2>系统配置管理</h2>
       </template>
@@ -61,7 +62,7 @@
           <span class="config-desc">超过保留期的备份将自动清理</span>
         </el-form-item>
         <el-form-item>
-          <el-button type="primary" @click="handleSaveBackup">保存备份配置</el-button>
+          <el-button type="primary" :loading="savingBackup" @click="handleSaveBackup">保存备份配置</el-button>
         </el-form-item>
       </el-form>
     </el-card>
@@ -100,16 +101,24 @@
       </el-form>
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleSave">保存</el-button>
+        <el-button type="primary" :disabled="!isEditValueValid" @click="handleSave">保存</el-button>
       </template>
     </el-dialog>
+
+    </template>
+    <div v-else class="auth-prompt">
+      <el-empty description="仅超级管理员可访问此页面" />
+    </div>
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { systemConfigAPI } from '../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useUserStore } from '../store/user'
+
+const userStore = useUserStore()
 
 const activeTab = ref('switches')
 const allConfigs = ref([])
@@ -117,6 +126,8 @@ const switchConfigs = ref([])
 const moduleStatus = ref({})
 const editVisible = ref(false)
 const editForm = ref({ configKey: '', configValue: '' })
+const loading = ref(false)
+const savingBackup = ref(false)
 
 const backupCron = ref('0 0 2 * * ?')
 const backupRetentionDays = ref(30)
@@ -166,7 +177,7 @@ const loadConfigs = async () => {
       .filter(c => c.configKey && (c.configKey.startsWith('feature.') || c.configKey.startsWith('exam.') || c.configKey.startsWith('session.')))
       .map(c => ({ ...c, enabled: c.configValue === 'true' || c.configValue === '1' }))
   } catch (e) {
-    // 静默处理配置加载失败
+    ElMessage.error('加载配置失败：' + (e.response?.data?.message || e.message))
   }
 }
 
@@ -175,11 +186,22 @@ const loadModuleStatus = async () => {
     const res = await systemConfigAPI.getModules()
     moduleStatus.value = res.data || {}
   } catch (e) {
-    // 静默处理模块状态加载失败
+    ElMessage.error('加载模块状态失败：' + (e.response?.data?.message || e.message))
   }
 }
 
 const handleToggle = async (cfg) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要${cfg.enabled ? '开启' : '关闭'}「${getLabel(cfg.configKey)}」吗？${!cfg.enabled ? '关闭功能可能影响用户使用，请谨慎操作。' : ''}`,
+      '确认操作',
+      { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    // 用户取消，回滚
+    cfg.enabled = !cfg.enabled
+    return
+  }
   try {
     await systemConfigAPI.set(cfg.configKey, cfg.enabled ? 'true' : 'false')
     ElMessage.success(`${getLabel(cfg.configKey)}已${cfg.enabled ? '开启' : '关闭'}`)
@@ -215,24 +237,45 @@ const loadBackupConfig = async () => {
     backupRetentionDays.value = parseInt(map['backup.retention.days']) || 30
     examDataEncrypted.value = map['exam.data.encrypted'] === 'true' || map['exam.data.encrypted'] === '1'
   } catch (e) {
-    // 静默处理备份配置加载失败
+    ElMessage.error('加载备份配置失败：' + (e.response?.data?.message || e.message))
   }
 }
 
 const handleSaveBackup = async () => {
+  savingBackup.value = true
   try {
     await systemConfigAPI.set('backup.auto.cron', backupCron.value)
     await systemConfigAPI.set('backup.retention.days', String(backupRetentionDays.value))
     ElMessage.success('备份配置保存成功')
   } catch (e) {
     ElMessage.error('保存失败：' + (e.response?.data?.message || e.message))
+  } finally {
+    savingBackup.value = false
   }
 }
 
-onMounted(() => {
-  loadConfigs()
-  loadModuleStatus()
-  loadBackupConfig()
+onMounted(async () => {
+  loading.value = true
+  try {
+    await Promise.all([loadConfigs(), loadModuleStatus(), loadBackupConfig()])
+  } finally {
+    loading.value = false
+  }
+})
+
+const isEditValueValid = computed(() => {
+  const key = editForm.value.configKey
+  const val = editForm.value.configValue
+  if (!val && val !== 0) return false
+  const numericKeys = ['timeout', 'max', 'port', 'retention']
+  if (numericKeys.some(k => key.toLowerCase().includes(k))) {
+    const num = Number(val)
+    return !isNaN(num) && num > 0 && String(num) === String(val).trim()
+  }
+  if (key.toLowerCase().includes('cron')) {
+    return /^[\d\s\*\?\-,\/]+$/.test(val) && val.trim().split(/\s+/).length >= 5
+  }
+  return true
 })
 </script>
 

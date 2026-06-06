@@ -66,6 +66,8 @@ class ExamTakingServiceTest extends BaseServiceTest {
     @Mock private NotificationService notificationService;
     @Mock private StringRedisTemplate redisTemplate;
     @Mock private ValueOperations<String, String> valueOperations;
+    @Mock private ExamClassMapper examClassMapper;
+    @Mock private ClassStudentMapper classStudentMapper;
 
     @InjectMocks
     private ExamTakingService examTakingService;
@@ -96,6 +98,8 @@ class ExamTakingServiceTest extends BaseServiceTest {
 
         lenient().when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         lenient().when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
+        lenient().when(redisTemplate.delete(anyString())).thenReturn(true);
+        lenient().when(examClassMapper.selectList(any())).thenReturn(List.of());
         lenient().when(participantMapper.updateById(any(ExamParticipant.class))).thenReturn(1);
     }
 
@@ -383,7 +387,7 @@ class ExamTakingServiceTest extends BaseServiceTest {
 
             IllegalStateException ex = assertThrows(IllegalStateException.class, () ->
                     examTakingService.submitAnswer(studentActor, EXAM_ID, request));
-            assertTrue(ex.getMessage().contains("already submitted"));
+            assertTrue(ex.getMessage().contains("已提交"));
         }
 
         @Test

@@ -411,13 +411,32 @@ const saveButtonText = computed(() => {
 const checkSelectable = () => !props.exam?.published
 
 const handleSelectionChange = (selection) => {
-  const newSelected = selection.filter(q => !selectedQuestions.value.find(sq => sq.id === q.id))
-  newSelected.forEach(q => {
-    if (!scoreMap.value[q.id]) {
-      scoreMap.value[q.id] = getDefaultScore(q.type)
+  // selection 仅包含当前页/当前可见的已选行，需用 allQuestions 全集 + rowKey 来维护
+  // 简化做法：仅更新 selectedQuestions 为当前 selection（但保留从后端加载的、当前不可见的题）
+  const currentSelectedIds = new Set(selection.map(q => q.id))
+  // 保留：1) 当前 selection 中的所有题；2) 后端加载的但 el-table 中没有的题
+  const knownQuestionIds = new Set(allQuestions.value.map(q => q.id))
+  const newSelected = [
+    // 保留后端加载的、但 el-table 中不存在的题（如其他页/筛选掉）
+    ...selectedQuestions.value.filter(q => !knownQuestionIds.has(q.id)),
+    // 加上当前 selection
+    ...selection
+  ]
+  // 去重（按 id）
+  const seen = new Set()
+  selectedQuestions.value = newSelected.filter(q => {
+    if (seen.has(q.id)) return false
+    seen.add(q.id)
+    return true
+  })
+
+  // 初始化新增题目的默认分
+  currentSelectedIds.forEach(id => {
+    if (!scoreMap.value[id]) {
+      const q = allQuestions.value.find(aq => aq.id === id)
+      if (q) scoreMap.value[id] = getDefaultScore(q.type)
     }
   })
-  selectedQuestions.value = [...selection]
 }
 
 const getDefaultScore = (type) => {

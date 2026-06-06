@@ -81,7 +81,7 @@ export const authAPI = {
 export const userAPI = {
   getMe: () => api.get('/api/users/me'),
   updateMe: (data) => api.put('/api/users/me', data),
-  changePassword: (data) => api.put('/api/users/me', data)
+  changePassword: (data) => api.put('/api/users/me/password', data)
 }
 
 export const examAPI = {
@@ -265,7 +265,8 @@ export const wrongQuestionAPI = {
   toggleStar: (questionId) => api.post(`/api/wrong-questions/star/${questionId}`),
   getStarred: () => api.get('/api/wrong-questions/starred'),
   getKnowledgePointAnalysis: () => api.get('/api/wrong-questions/knowledge-point-analysis'),
-  getForPractice: (params = {}) => api.get('/api/wrong-questions/practice', { params })
+  getForPractice: (params = {}) => api.get('/api/wrong-questions/practice', { params }),
+  submitPractice: (data) => api.post('/api/wrong-questions/practice/submit', data)
 }
 
 export const analyticsAPI = {
@@ -411,7 +412,9 @@ export const homeworkAPI = {
   unpublish: (id) => api.post(`/api/homework/${id}/unpublish`),
   getQuestions: (id) => api.get(`/api/homework/${id}/questions`),
   setQuestions: (id, data) => api.post(`/api/homework/${id}/questions`, data),
+  getStudents: (id) => api.get(`/api/homework/${id}/students`),
   setStudents: (id, data) => api.post(`/api/homework/${id}/students`, data),
+  removeStudent: (id, studentId) => api.delete(`/api/homework/${id}/students/${studentId}`),
   setClasses: (id, classIds) => api.put(`/api/homework/${id}/classes`, classIds),
   getClasses: (id) => api.get(`/api/homework/${id}/classes`),
   submit: (id, data) => api.post(`/api/homework/${id}/submit`, data),

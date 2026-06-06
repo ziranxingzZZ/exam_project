@@ -1,6 +1,7 @@
 package com.example.backend.controller;
 
 import com.example.backend.common.Result;
+import com.example.backend.question.dto.QuestionResponse;
 import com.example.backend.recommendation.RecommendationResponse;
 import com.example.backend.recommendation.RecommendationService;
 import com.example.backend.security.ExamUserDetails;
@@ -29,7 +30,7 @@ public class RecommendationController {
 
     @GetMapping("/practice-paper")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'TEACHER', 'STUDENT')")
-    public Result<List<com.example.backend.question.Question>> generatePracticePaper(
+    public Result<List<QuestionResponse>> generatePracticePaper(
             @RequestParam(required = false) Long courseId,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String difficulty,
@@ -39,6 +40,7 @@ public class RecommendationController {
         int finalCount = Math.min(Math.max(count, 1), 50);
         List<com.example.backend.question.Question> questions = recommendationService.generatePracticePaper(
                 actor, courseId, type, difficulty, knowledgePoint, finalCount);
-        return Result.ok(questions);
+        List<QuestionResponse> responses = questions.stream().map(QuestionResponse::forStudent).toList();
+        return Result.ok(responses);
     }
 }

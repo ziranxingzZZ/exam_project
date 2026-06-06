@@ -55,6 +55,8 @@ class CacheServiceTest {
         @DisplayName("应使用正确的key删除题目缓存")
         void evictQuestion_shouldDeleteWithCorrectKey() {
             Long id = 42L;
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("cache:question:42")).thenReturn(null);
             cacheService.evictQuestion(id);
             verify(redisTemplate).delete("cache:question:42");
         }
@@ -62,6 +64,9 @@ class CacheServiceTest {
         @Test
         @DisplayName("应对不同id使用不同的key")
         void evictQuestion_differentIds_shouldUseDifferentKeys() {
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.get("cache:question:1")).thenReturn(null);
+            when(valueOperations.get("cache:question:2")).thenReturn(null);
             cacheService.evictQuestion(1L);
             cacheService.evictQuestion(2L);
             verify(redisTemplate).delete("cache:question:1");

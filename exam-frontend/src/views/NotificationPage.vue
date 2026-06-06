@@ -92,7 +92,7 @@
                   </el-tag>
                   <span class="announcement-title">{{ ann.title }}</span>
                   <span class="announcement-time">{{ formatDateTime(ann.publishedAt) }}</span>
-                  <el-button size="small" type="primary" link @click="editAnnouncement(ann)">编辑</el-button>
+                  <el-button v-if="currentRole !== 'STUDENT'" size="small" type="primary" link @click="editAnnouncement(ann)">编辑</el-button>
                 </div>
                 <div class="announcement-content">{{ ann.content }}</div>
               </div>
@@ -198,13 +198,16 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Bell, Check, Refresh, Delete, Plus } from '@element-plus/icons-vue'
 import { notificationAPI, classAPI } from '../api'
 
+import { useUserStore } from '../store/user'
+
 const router = useRouter()
+const userStore = useUserStore()
 const activeTab = ref('messages')
 const loading = ref(false)
 const messages = ref([])
@@ -218,7 +221,7 @@ const selectedMessageIds = ref([])
 const announcementDialogVisible = ref(false)
 const announcementForm = ref({ id: null, title: '', type: 'INFO', content: '' })
 
-const currentRole = ref(localStorage.getItem('role') || '')
+const currentRole = computed(() => userStore.userRole || '')
 const isTeacherOrAdmin = computed(() => currentRole.value === 'TEACHER' || currentRole.value === 'SUPER_ADMIN')
 
 // 发送班级通知
@@ -239,22 +242,19 @@ onMounted(() => {
   }
 })
 
+watch([filterType, unreadOnly], () => {
+  loadData()
+})
+
 const filteredMessages = computed(() => {
-  let result = messages.value
-  if (filterType.value) {
-    result = result.filter(m => m.type === filterType.value)
-  }
-  if (unreadOnly.value) {
-    result = result.filter(m => !m.isRead)
-  }
-  return result
+  return messages.value
 })
 
 const loadData = async () => {
   loading.value = true
   try {
     const [msgRes, annRes, countRes] = await Promise.all([
-      notificationAPI.getMessages(),
+      notificationAPI.getMessages(unreadOnly.value || undefined, filterType.value || undefined),
       notificationAPI.getAnnouncements(),
       notificationAPI.getUnreadCount()
     ])
@@ -374,7 +374,11 @@ const goToReference = () => {
   messageDialogVisible.value = false
 
   if (referenceType === 'EXAM') {
-    router.push(`/exam/${referenceId}`)
+    if (currentMessage.value.type === 'GRADE') {
+      router.push(`/exam/${referenceId}/result`)
+    } else {
+      router.push(`/exam/${referenceId}`)
+    }
   } else if (referenceType === 'HOMEWORK') {
     router.push(`/homework/${referenceId}`)
   }
@@ -494,7 +498,14 @@ const getAnnouncementLabel = (type) => {
 
 const formatDateTime = (dateStr) => {
   if (!dateStr) return '-'
-  const date = new Date(dateStr)
+  let date
+  if (Array.isArray(dateStr)) {
+    // 处理数组格式的日期，如 [2026, 6, 5, 10, 30, 0]
+    const [year, month, day, hour = 0, minute = 0, second = 0] = dateStr
+    date = new Date(year, month - 1, day, hour, minute, second)
+  } else {
+    date = new Date(dateStr)
+  }
   return date.toLocaleString('zh-CN', {
     year: 'numeric',
     month: '2-digit',

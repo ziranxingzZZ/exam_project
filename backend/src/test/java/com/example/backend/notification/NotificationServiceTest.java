@@ -82,7 +82,7 @@ class NotificationServiceTest {
         @Test
         @DisplayName("Should create notification record in database")
         void sendToUser_shouldCreateNotificationRecord() {
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(false);
 
             notificationService.sendToUser(USER_ID, "Test Title", "Test Content", "SYSTEM", null, null);
@@ -102,7 +102,7 @@ class NotificationServiceTest {
         @Test
         @DisplayName("Should send email if email-enabled is true")
         void sendToUser_emailEnabled_shouldSendEmail() {
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(true);
 
             ExamUser user = new ExamUser();
@@ -114,35 +114,35 @@ class NotificationServiceTest {
 
             notificationService.sendToUser(USER_ID, "Title", "Content", "SYSTEM", null, null);
 
-            verify(emailService).sendSimpleEmail("test@example.com", "Title", "Content");
+            verify(emailService).sendHtmlEmail(eq("test@example.com"), eq("Title"), anyString());
         }
 
         @Test
         @DisplayName("Should not send email if email-enabled is false")
         void sendToUser_emailDisabled_shouldNotSendEmail() {
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(false);
 
             notificationService.sendToUser(USER_ID, "Title", "Content", "SYSTEM", null, null);
 
-            verify(emailService, never()).sendSimpleEmail(anyString(), anyString(), anyString());
+            verify(emailService, never()).sendHtmlEmail(anyString(), anyString(), anyString());
         }
 
         @Test
         @DisplayName("Should send WebSocket notification")
         void sendToUser_shouldSendWebSocketNotification() {
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(false);
 
             notificationService.sendToUser(USER_ID, "Title", "Content", "SYSTEM", null, null);
 
-            verify(webSocketNotificationService).sendNewNotification(USER_ID, "Title", "Content");
+            verify(webSocketNotificationService).sendNewNotification(eq(USER_ID), anyLong(), eq("Title"), eq("Content"));
         }
 
         @Test
         @DisplayName("Should handle email sending failure gracefully")
         void sendToUser_emailSendFailure_shouldNotThrow() {
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(true);
 
             ExamUser user = new ExamUser();
@@ -158,19 +158,19 @@ class NotificationServiceTest {
         @Test
         @DisplayName("Should not send email when user not found")
         void sendToUser_userNotFound_shouldNotSendEmail() {
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(true);
             when(examUserMapper.selectById(USER_ID)).thenReturn(null);
 
             notificationService.sendToUser(USER_ID, "Title", "Content", "SYSTEM", null, null);
 
-            verify(emailService, never()).sendSimpleEmail(anyString(), anyString(), anyString());
+            verify(emailService, never()).sendHtmlEmail(anyString(), anyString(), anyString());
         }
 
         @Test
         @DisplayName("Should not send email when decrypted email is null")
         void sendToUser_noDecryptedEmail_shouldNotSendEmail() {
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(true);
 
             ExamUser user = new ExamUser();
@@ -181,7 +181,7 @@ class NotificationServiceTest {
 
             notificationService.sendToUser(USER_ID, "Title", "Content", "SYSTEM", null, null);
 
-            verify(emailService, never()).sendSimpleEmail(anyString(), anyString(), anyString());
+            verify(emailService, never()).sendHtmlEmail(anyString(), anyString(), anyString());
         }
     }
 
@@ -196,14 +196,14 @@ class NotificationServiceTest {
         @Test
         @DisplayName("Should handle multiple recipients")
         void sendToUsers_multipleRecipients_shouldSendToEach() {
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(false);
 
             List<Long> userIds = List.of(1L, 2L, 3L);
             notificationService.sendToUsers(userIds, "Title", "Content", "SYSTEM", null, null);
 
             verify(userMessageMapper, times(3)).insert(any(UserMessage.class));
-            verify(webSocketNotificationService, times(3)).sendNewNotification(anyLong(), eq("Title"), eq("Content"));
+            verify(webSocketNotificationService, times(3)).sendNewNotification(anyLong(), anyLong(), eq("Title"), eq("Content"));
         }
     }
 
@@ -329,7 +329,7 @@ class NotificationServiceTest {
         @DisplayName("Should create grade notification with correct content")
         void sendGradeNotification_shouldCreateWithCorrectContent() {
             when(templateMapper.selectOne(any(QueryWrapper.class))).thenReturn(gradeTemplate);
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(false);
 
             notificationService.sendGradeNotification(USER_ID, "考试", "Java测试", 85, "EXAM", EXAM_ID);
@@ -351,7 +351,7 @@ class NotificationServiceTest {
         @DisplayName("Should include score in notification content")
         void sendGradeNotification_shouldIncludeScore() {
             when(templateMapper.selectOne(any(QueryWrapper.class))).thenReturn(gradeTemplate);
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(false);
 
             notificationService.sendGradeNotification(USER_ID, "作业", "Python作业", 92, "HOMEWORK", 200L);
@@ -388,7 +388,7 @@ class NotificationServiceTest {
             List<Long> studentIds = List.of(10L, 20L, 30L);
 
             when(templateMapper.selectOne(any(QueryWrapper.class))).thenReturn(examTemplate);
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(false);
 
             notificationService.sendExamPublishedNotification(EXAM_ID, "期末考试", "2024-01-01 09:00", "2024-01-01 11:00", studentIds);
@@ -402,7 +402,7 @@ class NotificationServiceTest {
             List<Long> studentIds = List.of(10L);
 
             when(templateMapper.selectOne(any(QueryWrapper.class))).thenReturn(examTemplate);
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(false);
 
             notificationService.sendExamPublishedNotification(EXAM_ID, "期末考试", "2024-01-01 09:00", "2024-01-01 11:00", studentIds);
@@ -443,7 +443,7 @@ class NotificationServiceTest {
         @DisplayName("Should replace template placeholders with params")
         void sendByTemplate_shouldReplacePlaceholders() {
             when(templateMapper.selectOne(any(QueryWrapper.class))).thenReturn(gradeTemplate);
-            when(userMessageMapper.insert(any(UserMessage.class))).thenReturn(1);
+            when(userMessageMapper.insert(any(UserMessage.class))).thenAnswer(invocation -> { UserMessage m = invocation.getArgument(0); m.setId(System.nanoTime()); return 1; });
             when(emailService.isEmailEnabled()).thenReturn(false);
 
             notificationService.sendByTemplate(USER_ID, "GRADE_PUBLISHED",

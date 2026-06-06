@@ -14,6 +14,7 @@ import com.example.backend.course.dto.NotificationSummary;
 import com.example.backend.exam.Exam;
 import com.example.backend.exam.ExamClass;
 import com.example.backend.homework.Homework;
+import com.example.backend.mapper.ClassMapper;
 import com.example.backend.mapper.ClassStudentMapper;
 import com.example.backend.mapper.CourseNoticeMapper;
 import com.example.backend.mapper.CourseNoticeReadMapper;
@@ -45,6 +46,7 @@ class StudentViewServiceTest {
     @Mock private CourseService courseService;
     @Mock private ClassService classService;
     @Mock private ExamUserService userService;
+    @Mock private ClassMapper classMapper;
     @Mock private CourseTeacherMapper courseTeacherMapper;
     @Mock private ClassStudentMapper classStudentMapper;
     @Mock private CourseNoticeMapper courseNoticeMapper;
@@ -172,8 +174,7 @@ class StudentViewServiceTest {
 
             Class class1 = buildClass(100L, "班级A", "CLS-A", 1L);
             Class class2 = buildClass(200L, "班级B", "CLS-B", 2L);
-            when(classService.getByIdOrThrow(100L)).thenReturn(class1);
-            when(classService.getByIdOrThrow(200L)).thenReturn(class2);
+            when(classMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(class1, class2));
 
             List<Class> result = studentViewService.getStudentEnrolledClasses(student);
 
@@ -191,7 +192,7 @@ class StudentViewServiceTest {
             List<Class> result = studentViewService.getStudentEnrolledClasses(student);
 
             assertTrue(result.isEmpty());
-            verify(classService, never()).getByIdOrThrow(any());
+            verify(classMapper, never()).selectList(any());
         }
     }
 
@@ -213,8 +214,7 @@ class StudentViewServiceTest {
 
             Class class1 = buildClass(100L, "班级A", "CLS-A", 1L);
             Class class2 = buildClass(200L, "班级B", "CLS-B", 1L);
-            when(classService.getByIdOrThrow(100L)).thenReturn(class1);
-            when(classService.getByIdOrThrow(200L)).thenReturn(class2);
+            when(classMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(class1, class2));
 
             Course course = buildCourse(1L, "数学", "MATH101");
             when(courseService.getByIdOrThrow(1L)).thenReturn(course);
@@ -255,7 +255,7 @@ class StudentViewServiceTest {
             when(classStudentMapper.selectList(any(QueryWrapper.class)))
                     .thenReturn(List.of(cs));
             Class enrolledClass = buildClass(100L, "班级A", "CLS-A", 1L);
-            when(classService.getByIdOrThrow(100L)).thenReturn(enrolledClass);
+            when(classMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(enrolledClass));
 
             when(courseService.getTeacherIdsForCourse(1L)).thenReturn(List.of(50L));
             ExamUser teacher = buildExamUser(50L, "teacher1", "张老师", Role.TEACHER);
@@ -281,7 +281,7 @@ class StudentViewServiceTest {
             when(classStudentMapper.selectList(any(QueryWrapper.class)))
                     .thenReturn(List.of(cs));
             Class otherClass = buildClass(200L, "班级B", "CLS-B", 999L);
-            when(classService.getByIdOrThrow(200L)).thenReturn(otherClass);
+            when(classMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(otherClass));
 
             IllegalStateException ex = assertThrows(IllegalStateException.class,
                     () -> studentViewService.getStudentCourseDetail(student, 1L));
@@ -398,7 +398,7 @@ class StudentViewServiceTest {
             when(classStudentMapper.selectList(any(QueryWrapper.class)))
                     .thenReturn(List.of(cs));
             Class enrolledClass = buildClass(100L, "班级A", "CLS-A", 1L);
-            when(classService.getByIdOrThrow(100L)).thenReturn(enrolledClass);
+            when(classMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(enrolledClass));
 
             when(courseService.getTeacherIdsForCourse(1L)).thenReturn(List.of(50L));
             ExamUser teacher = buildExamUser(50L, "teacher1", "张老师", Role.TEACHER);
@@ -451,7 +451,7 @@ class StudentViewServiceTest {
             when(classStudentMapper.selectList(any(QueryWrapper.class)))
                     .thenReturn(List.of(cs));
             Class otherClass = buildClass(200L, "班级B", "CLS-B", 999L);
-            when(classService.getByIdOrThrow(200L)).thenReturn(otherClass);
+            when(classMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(otherClass));
 
             IllegalStateException ex = assertThrows(IllegalStateException.class,
                     () -> studentViewService.getCourseDashboard(student, 1L));
@@ -468,7 +468,7 @@ class StudentViewServiceTest {
             when(classStudentMapper.selectList(any(QueryWrapper.class)))
                     .thenReturn(List.of(cs));
             Class enrolledClass = buildClass(100L, "班级A", "CLS-A", 1L);
-            when(classService.getByIdOrThrow(100L)).thenReturn(enrolledClass);
+            when(classMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(enrolledClass));
 
             when(courseService.getTeacherIdsForCourse(1L)).thenReturn(List.of());
             when(userService.getExamUsersByIds(List.of())).thenReturn(List.of());
@@ -505,7 +505,7 @@ class StudentViewServiceTest {
             when(classStudentMapper.selectList(any(QueryWrapper.class)))
                     .thenReturn(List.of(cs));
             Class enrolledClass = buildClass(100L, "班级A", "CLS-A", 1L);
-            when(classService.getByIdOrThrow(100L)).thenReturn(enrolledClass);
+            when(classMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(enrolledClass));
 
             when(courseService.getTeacherIdsForCourse(1L)).thenReturn(List.of());
             when(userService.getExamUsersByIds(List.of())).thenReturn(List.of());
@@ -538,7 +538,7 @@ class StudentViewServiceTest {
             when(classStudentMapper.selectList(any(QueryWrapper.class)))
                     .thenReturn(List.of(cs));
             Class enrolledClass = buildClass(100L, "班级A", "CLS-A", 1L);
-            when(classService.getByIdOrThrow(100L)).thenReturn(enrolledClass);
+            when(classMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(enrolledClass));
 
             Course course = buildCourse(1L, "数学", "MATH101");
             when(courseService.getByIdOrThrow(1L)).thenReturn(course);
@@ -576,7 +576,7 @@ class StudentViewServiceTest {
             when(classStudentMapper.selectList(any(QueryWrapper.class)))
                     .thenReturn(List.of(cs));
             Class enrolledClass = buildClass(100L, "班级A", "CLS-A", 1L);
-            when(classService.getByIdOrThrow(100L)).thenReturn(enrolledClass);
+            when(classMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(enrolledClass));
 
             Course course = buildCourse(1L, "数学", "MATH101");
             when(courseService.getByIdOrThrow(1L)).thenReturn(course);

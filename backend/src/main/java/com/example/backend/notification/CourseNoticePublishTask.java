@@ -45,11 +45,7 @@ public class CourseNoticePublishTask {
                             .isNotNull("publish_at")
                             .le("publish_at", now));
             for (CourseNotice notice : notices) {
-                notice.setPublished(1);
-                notice.setUpdatedAt(now);
-                noticeMapper.updateById(notice);
-
-                // 先获取该课程下的所有班级，再获取每个班级的学生
+                // Send notifications first, then mark as published
                 Set<Long> notifiedStudents = new HashSet<>();
                 List<Class> classes = classMapper.selectList(
                         new QueryWrapper<Class>().eq("course_id", notice.getCourseId()).eq("deleted", 0));
@@ -69,6 +65,12 @@ public class CourseNoticePublishTask {
                         }
                     }
                 }
+
+                // Mark as published after notifications are sent
+                notice.setPublished(1);
+                notice.setUpdatedAt(now);
+                noticeMapper.updateById(notice);
+
                 log.info("课程通知自动发布并通知学生: noticeId={}, courseId={}, 通知{}名学生",
                         notice.getId(), notice.getCourseId(), notifiedStudents.size());
             }

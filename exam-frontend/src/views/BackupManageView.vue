@@ -1,25 +1,33 @@
 <template>
-  <div class="backup-page">
+  <div class="backup-page" v-if="userStore.userRole === 'SUPER_ADMIN'">
     <el-card>
       <template #header>
         <div class="header-row">
           <h2>数据备份管理</h2>
-          <el-button type="primary" :loading="creating" @click="handleCreateBackup">
-            <el-icon><Plus /></el-icon> 创建备份
-          </el-button>
+          <div class="header-actions">
+            <el-select v-model="backupType" placeholder="备份类型" style="width: 140px; margin-right: 12px">
+              <el-option label="全量备份" value="FULL" />
+              <el-option label="增量备份" value="INCREMENTAL" />
+            </el-select>
+            <el-button type="primary" :loading="creating" @click="handleCreateBackup">
+              <el-icon><Plus /></el-icon> 创建备份
+            </el-button>
+          </div>
         </div>
       </template>
 
       <el-table v-loading="loading" :data="backups" stripe>
         <el-table-column prop="id" label="ID" width="60" />
-        <el-table-column prop="fileName" label="文件名" min-width="250" />
+        <el-table-column label="文件名" min-width="250">
+          <template #default="{ row }">{{ row.fileName || row.filename }}</template>
+        </el-table-column>
         <el-table-column prop="fileSize" label="大小" width="120">
           <template #default="{ row }">{{ formatSize(row.fileSize) }}</template>
         </el-table-column>
         <el-table-column prop="status" label="状态" width="100">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'SUCCESS' ? 'success' : 'danger'" size="small">
-              {{ row.status === 'SUCCESS' ? '成功' : '失败' }}
+            <el-tag :type="isSuccess(row.status) ? 'success' : 'danger'" size="small">
+              {{ isSuccess(row.status) ? '成功' : '失败' }}
             </el-tag>
           </template>
         </el-table-column>
@@ -28,10 +36,10 @@
         </el-table-column>
         <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
-            <el-button type="warning" size="small" :disabled="row.status !== 'SUCCESS'" @click="handleRestore(row)">
+            <el-button type="warning" size="small" :disabled="!isSuccess(row.status)" @click="handleRestore(row)">
               恢复
             </el-button>
-            <el-button type="primary" size="small" :disabled="row.status !== 'SUCCESS'" @click="handleDownload(row)">
+            <el-button type="primary" size="small" :disabled="!isSuccess(row.status)" @click="handleDownload(row)">
               下载
             </el-button>
             <el-button type="danger" size="small" @click="handleDelete(row)">删除</el-button>
@@ -42,16 +50,32 @@
       <el-empty v-if="!loading && backups.length === 0" description="暂无备份" />
     </el-card>
   </div>
+  <div v-else class="backup-page">
+    <el-card>
+      <div class="auth-prompt">
+        <el-icon :size="64"><Warning /></el-icon>
+        <h2>权限不足</h2>
+        <p>只有超级管理员可以访问此页面</p>
+      </div>
+    </el-card>
+  </div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
 import { backupAPI } from '../api'
+import { useUserStore } from '../store/user'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { Plus, Warning } from '@element-plus/icons-vue'
+
+const userStore = useUserStore()
 
 const loading = ref(false)
 const creating = ref(false)
 const backups = ref([])
+const backupType = ref('FULL')
+
+const isSuccess = (status) => status === 'SUCCESS' || status === 'COMPLETED'
 
 const loadBackups = async () => {
   loading.value = true
@@ -68,7 +92,7 @@ const loadBackups = async () => {
 const handleCreateBackup = async () => {
   creating.value = true
   try {
-    await backupAPI.createBackup()
+    await backupAPI.createBackup(backupType.value)
     ElMessage.success('备份创建中，请稍候刷新查看')
     setTimeout(loadBackups, 2000)
   } catch (e) {
@@ -87,6 +111,7 @@ const handleRestore = async (backup) => {
     )
     await backupAPI.restoreBackup(backup.id)
     ElMessage.success('数据恢复中...')
+    loadBackups()
   } catch (e) {
     if (e !== 'cancel') {
       ElMessage.error('恢复失败：' + (e.response?.data?.message || e.message))
@@ -100,7 +125,7 @@ const handleDownload = async (backup) => {
     const url = window.URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = backup.fileName
+    link.download = backup.fileName || backup.filename
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
@@ -150,6 +175,25 @@ onMounted(() => {
   align-items: center;
 }
 .header-row h2 {
+  margin: 0;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+}
+.auth-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 60px 20px;
+  text-align: center;
+}
+.auth-prompt h2 {
+  margin: 16px 0 8px;
+}
+.auth-prompt p {
+  color: var(--el-text-color-secondary);
   margin: 0;
 }
 </style>

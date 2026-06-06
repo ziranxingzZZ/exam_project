@@ -74,13 +74,14 @@ public class ExamUserService {
         ExamUser user = new ExamUser();
         user.setUsername(request.username());
         user.setPasswordHash(passwordEncoder.encode(request.password()));
-        
+
+        // 自注册只允许STUDENT角色，防止恶意注册为教师/管理员
         if (request.role() != null && !request.role().isBlank()) {
-            try {
-                user.setRole(Role.fromString(request.role()));
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("无效的角色类型，仅支持: STUDENT, TEACHER");
+            Role requestedRole = Role.fromString(request.role());
+            if (requestedRole != Role.STUDENT) {
+                throw new IllegalArgumentException("自注册仅允许学生角色，教师/管理员需由管理员创建");
             }
+            user.setRole(requestedRole);
         } else {
             user.setRole(Role.STUDENT);
         }
@@ -95,7 +96,7 @@ public class ExamUserService {
         } catch (DuplicateKeyException e) {
             throw new IllegalArgumentException("用户名已存在");
         }
-        return UserResponse.fromEntity(user);
+        return UserResponse.fromEntity(user, fieldEncryptor);
     }
 
     public UserResponse adminUpdateUser(Long userId, UpdateMeRequest request) {
@@ -111,7 +112,7 @@ public class ExamUserService {
         }
         user.setUpdatedAt(LocalDateTime.now());
         userMapper.updateById(user);
-        return UserResponse.fromEntity(user);
+        return UserResponse.fromEntity(user, fieldEncryptor);
     }
 
     public String adminResetPassword(Long userId) {
@@ -166,7 +167,7 @@ public class ExamUserService {
         }
 
         String token = jwtTokenService.createToken(user.getId(), user.getUsername(), user.getRole());
-        return new LoginResponse(token, UserResponse.fromEntity(user));
+        return new LoginResponse(token, UserResponse.fromEntity(user, fieldEncryptor));
     }
 
     public ExamUser getByIdOrThrow(Long userId) {
@@ -219,13 +220,24 @@ public class ExamUserService {
         }
         user.setUpdatedAt(LocalDateTime.now());
         userMapper.updateById(user);
-        return UserResponse.fromEntity(user);
+        return UserResponse.fromEntity(user, fieldEncryptor);
+    }
+
+    public void changePassword(Long userId, String oldPassword, String newPassword) {
+        ExamUser user = getByIdOrThrow(userId);
+        if (!passwordEncoder.matches(oldPassword, user.getPasswordHash())) {
+            throw new IllegalArgumentException("旧密码不正确");
+        }
+        user.setPasswordHash(passwordEncoder.encode(newPassword));
+        user.setUpdatedAt(LocalDateTime.now());
+        userMapper.updateById(user);
+        recordPasswordChange(user.getId());
     }
 
     public List<UserResponse> listUsers() {
         return userMapper.selectList(new QueryWrapper<>())
                 .stream()
-                .map(UserResponse::fromEntity)
+                .map(u -> UserResponse.fromEntity(u, fieldEncryptor))
                 .toList();
     }
 
@@ -239,17 +251,27 @@ public class ExamUserService {
         }
         qw.orderByDesc("id");
         Page<ExamUser> pageResult = userMapper.selectPage(new Page<>(page, size), qw);
-        List<UserResponse> records = pageResult.getRecords().stream().map(UserResponse::fromEntity).toList();
+        List<UserResponse> records = pageResult.getRecords().stream().map(u -> UserResponse.fromEntity(u, fieldEncryptor)).toList();
         return PageResult.ok(records, pageResult.getTotal(), page, size);
     }
 
     public UserResponse changeRole(Long userId, ChangeRoleRequest request) {
         ExamUser user = getByIdOrThrow(userId);
-        Role role = Role.fromString(request.role());
-        user.setRole(role);
+        Role newRole = Role.fromString(request.role());
+
+        // 防止将最后一个SUPER_ADMIN降级
+        if (user.getRole() == Role.SUPER_ADMIN && newRole != Role.SUPER_ADMIN) {
+            long superAdminCount = userMapper.selectCount(
+                    new QueryWrapper<ExamUser>().eq("role", Role.SUPER_ADMIN));
+            if (superAdminCount <= 1) {
+                throw new IllegalArgumentException("不能降级最后一个超级管理员，系统至少需要一个超级管理员");
+            }
+        }
+
+        user.setRole(newRole);
         user.setUpdatedAt(LocalDateTime.now());
         userMapper.updateById(user);
-        return UserResponse.fromEntity(user);
+        return UserResponse.fromEntity(user, fieldEncryptor);
     }
 
     public void deleteUser(Long userId) {
@@ -257,7 +279,10 @@ public class ExamUserService {
         if (user.getRole() == Role.SUPER_ADMIN) {
             throw new IllegalArgumentException("不能删除超级管理员账户");
         }
-        userMapper.deleteById(userId);
+        // 软删除：设置deleted标志，保留数据完整性
+        user.setEnabled(0);
+        user.setUpdatedAt(LocalDateTime.now());
+        userMapper.updateById(user);
     }
 
     public List<UserResponse> searchUsers(String keyword) {
@@ -274,7 +299,7 @@ public class ExamUserService {
           .last("LIMIT 50");
         return userMapper.selectList(qw)
                 .stream()
-                .map(UserResponse::fromEntity)
+                .map(u -> UserResponse.fromEntity(u, fieldEncryptor))
                 .toList();
     }
 
@@ -290,7 +315,7 @@ public class ExamUserService {
         qw.orderByDesc("id").last("LIMIT 50");
         return userMapper.selectList(qw)
                 .stream()
-                .map(UserResponse::fromEntity)
+                .map(u -> UserResponse.fromEntity(u, fieldEncryptor))
                 .toList();
     }
 
@@ -300,7 +325,7 @@ public class ExamUserService {
         }
         return userMapper.selectBatchIds(ids)
                 .stream()
-                .map(UserResponse::fromEntity)
+                .map(u -> UserResponse.fromEntity(u, fieldEncryptor))
                 .toList();
     }
 
@@ -318,7 +343,7 @@ public class ExamUserService {
         } catch (DuplicateKeyException e) {
             throw new IllegalArgumentException("用户名已存在");
         }
-        return UserResponse.fromEntity(user);
+        return UserResponse.fromEntity(user, fieldEncryptor);
     }
 
     public void sendPasswordResetCode(ForgotPasswordRequest request) {

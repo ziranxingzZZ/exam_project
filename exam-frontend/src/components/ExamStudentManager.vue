@@ -335,9 +335,11 @@ watch(dialogVisible, async (val) => {
     searchResults.value = []
     batchInputText.value = ''
     selectedStudents.value = []
+    selectedClassIds.value = []
 
     if (props.exam?.id) {
       await loadExamStudents()
+      await loadExamClasses()
     }
   }
 })
@@ -350,6 +352,17 @@ const loadExamStudents = async () => {
     }
   } catch (e) {
     // 静默处理已授权学生加载失败
+  }
+}
+
+const loadExamClasses = async () => {
+  try {
+    const response = await examAPI.getExamClasses(props.exam.id)
+    if (response && response.success && response.data) {
+      selectedClassIds.value = response.data.map(c => c.classId || c.id || c)
+    }
+  } catch (e) {
+    // 静默处理班级加载失败
   }
 }
 
@@ -375,7 +388,7 @@ const loadClassList = async () => {
   }
 }
 
-const toggleClass = (clazz, checked) => {
+const toggleClass = async (clazz, checked) => {
   if (checked) {
     if (!selectedClassIds.value.includes(clazz.id)) {
       selectedClassIds.value.push(clazz.id)
@@ -383,31 +396,49 @@ const toggleClass = (clazz, checked) => {
   } else {
     selectedClassIds.value = selectedClassIds.value.filter(id => id !== clazz.id)
   }
+  // 同步班级关联到后端
+  try {
+    await examAPI.setExamClasses(props.exam.id, selectedClassIds.value)
+  } catch (e) {
+    ElMessage.error('更新班级关联失败')
+  }
 }
 
 const addClassStudents = async (clazz) => {
   try {
+    // 先调用setExamClasses关联班级
+    const newClassIds = [...selectedClassIds.value]
+    if (!newClassIds.includes(clazz.id)) {
+      newClassIds.push(clazz.id)
+    }
+    await examAPI.setExamClasses(props.exam.id, newClassIds)
+    selectedClassIds.value = newClassIds
+
+    // 然后获取班级学生ID并添加到已授权列表
     const stuRes = await classAPI.getStudents(clazz.id)
     if (!stuRes?.success || !stuRes.data?.length) {
       ElMessage.warning('该班级暂无学生')
       return
     }
-    const studentIds = stuRes.data.map(s => s.id)
+
+    // 后端返回的是 List<Long> 学生ID列表
+    const studentIds = stuRes.data
     const existingIds = new Set(selectedStudents.value.map(s => s.id || s.studentId))
-    const newIds = studentIds.filter(id => !existingIds.has(id))
-    if (newIds.length === 0) {
+    let addedCount = 0
+    studentIds.forEach(studentId => {
+      if (!existingIds.has(studentId)) {
+        selectedStudents.value.push({ id: studentId })
+        addedCount++
+      }
+    })
+
+    if (addedCount === 0) {
       ElMessage.info('该班级所有学生已在考试范围内')
-      return
+    } else {
+      ElMessage.success(`已关联班级并添加 ${addedCount} 名学生`)
     }
-    const allIds = [...existingIds, ...newIds]
-    saving.value = true
-    await examAPI.setExamStudents(props.exam.id, allIds)
-    ElMessage.success(`已添加 ${newIds.length} 名学生`)
-    await loadExamStudents()
   } catch (e) {
-    ElMessage.error('添加班级学生失败')
-  } finally {
-    saving.value = false
+    ElMessage.error('添加班级学生失败: ' + (e.message || '服务器错误'))
   }
 }
 

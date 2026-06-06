@@ -75,6 +75,8 @@ class ConcurrencyTest {
         @Mock private NotificationService notificationService;
         @Mock private StringRedisTemplate redisTemplate;
         @Mock private ValueOperations<String, String> valueOperations;
+        @Mock private ExamClassMapper examClassMapper;
+        @Mock private ClassStudentMapper classStudentMapper;
 
         @InjectMocks
         private ExamTakingService examTakingService;
@@ -394,6 +396,13 @@ class ConcurrencyTest {
             when(participantMapper.updateById(any(ExamParticipant.class))).thenReturn(1);
             when(antiCheatService.calculateViolationPenalty(eq(1L), eq(100L))).thenReturn(0);
 
+            // Redis 分布式锁 mock：只有第一个线程获取锁成功
+            AtomicInteger lockCounter = new AtomicInteger(0);
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenAnswer(inv ->
+                    lockCounter.incrementAndGet() == 1);
+            when(redisTemplate.delete(anyString())).thenReturn(true);
+
             ExamQuestion eq = new ExamQuestion();
             eq.setExamId(1L);
             eq.setQuestionId(200L);
@@ -456,6 +465,9 @@ class ConcurrencyTest {
             when(examStudentMapper.selectCount(any(QueryWrapper.class))).thenReturn(1L);
             when(examService.getByIdOrThrow(1L)).thenReturn(activeExam);
             when(participantMapper.selectOne(any(QueryWrapper.class))).thenReturn(activeParticipant);
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
+            when(redisTemplate.delete(anyString())).thenReturn(true);
 
             IllegalStateException ex = assertThrows(IllegalStateException.class,
                     () -> examTakingService.finishAndGetResult(studentActor, 1L));
@@ -597,6 +609,13 @@ class ConcurrencyTest {
             when(participantMapper.updateById(any(ExamParticipant.class))).thenReturn(1);
             when(antiCheatService.calculateViolationPenalty(eq(1L), eq(100L))).thenReturn(0);
 
+            // Redis 分布式锁 mock：只有第一个线程获取锁成功
+            AtomicInteger lockCounter = new AtomicInteger(0);
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenAnswer(inv ->
+                    lockCounter.incrementAndGet() == 1);
+            when(redisTemplate.delete(anyString())).thenReturn(true);
+
             ExamQuestion eq = new ExamQuestion();
             eq.setExamId(1L);
             eq.setQuestionId(200L);
@@ -664,6 +683,8 @@ class ConcurrencyTest {
         @Mock private ExamUserMapper userMapper;
         @Mock private CodeSimilarityService codeSimilarityService;
         @Mock private CodeSimilarityResultMapper codeSimilarityResultMapper;
+        @Mock private StringRedisTemplate redisTemplate;
+        @Mock private ValueOperations<String, String> valueOperations;
 
         @InjectMocks
         private HomeworkService homeworkService;
@@ -716,6 +737,11 @@ class ConcurrencyTest {
             when(homeworkStudentMapper.selectCount(any(QueryWrapper.class))).thenReturn(1L);
             when(homeworkQuestionMapper.selectCount(any(QueryWrapper.class))).thenReturn(1L);
 
+            // Redis 分布式锁 mock
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
+            when(redisTemplate.delete(anyString())).thenReturn(true);
+
             // 两个线程都读到 submitCount=0（TOCTOU 竞态）
             when(homeworkSubmissionMapper.selectCount(any(QueryWrapper.class))).thenReturn(0L);
             when(questionMapper.selectById(200L)).thenReturn(singleChoiceQuestion);
@@ -758,6 +784,11 @@ class ConcurrencyTest {
             when(homeworkMapper.selectById(1L)).thenReturn(publishedHomework);
             when(homeworkStudentMapper.selectCount(any(QueryWrapper.class))).thenReturn(1L);
             when(homeworkQuestionMapper.selectCount(any(QueryWrapper.class))).thenReturn(1L);
+
+            // Redis 分布式锁 mock
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
+            when(redisTemplate.delete(anyString())).thenReturn(true);
 
             // 第一次提交：submitCount=0
             when(homeworkSubmissionMapper.selectCount(any(QueryWrapper.class))).thenReturn(0L);
@@ -808,7 +839,7 @@ class ConcurrencyTest {
             sub.setStatus("AC");
             when(homeworkSubmissionMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(sub));
 
-            // 第一次查询结果为 null，之后返回已有结果
+            // 第一次查询结果为 null，之后返回已有结果（已finish）
             AtomicInteger resultQueryCount = new AtomicInteger(0);
             when(homeworkResultMapper.selectOne(any(QueryWrapper.class))).thenAnswer(inv -> {
                 if (resultQueryCount.incrementAndGet() <= 1) return null;
@@ -819,6 +850,7 @@ class ConcurrencyTest {
                 r.setTotalScore(10);
                 r.setAutoScore(10);
                 r.setManualScore(0);
+                r.setSubmittedAt(LocalDateTime.now());
                 return r;
             });
             lenient().when(homeworkResultMapper.insert(any(HomeworkResult.class))).thenReturn(1);
@@ -929,6 +961,11 @@ class ConcurrencyTest {
             when(homeworkQuestionMapper.selectCount(any(QueryWrapper.class))).thenReturn(1L);
             when(homeworkSubmissionMapper.selectCount(any(QueryWrapper.class))).thenReturn(0L);
             when(questionMapper.selectById(200L)).thenReturn(singleChoiceQuestion);
+
+            // Redis 分布式锁 mock
+            when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
+            when(redisTemplate.delete(anyString())).thenReturn(true);
 
             HomeworkQuestion hq = new HomeworkQuestion();
             hq.setHomeworkId(1L);

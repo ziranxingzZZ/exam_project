@@ -210,7 +210,7 @@ router.beforeEach((to, from, next) => {
   }
 
   // 学生专属页面权限检查
-  const studentPages = ['Practice', 'ExamTaking', 'ExamResult', 'Student', 'WrongQuestions', 'WrongQuestionPractice', 'Analytics', 'HomeworkDoing', 'Recommendations', 'JoinClass', 'Favorites', 'Debug', 'PracticePaper']
+  const studentPages = ['Practice', 'ExamTaking', 'ExamResult', 'Student', 'WrongQuestions', 'WrongQuestionPractice', 'Analytics', 'HomeworkDoing', 'Recommendations', 'JoinClass', 'Favorites', 'PracticePaper']
   if (studentPages.includes(to.name) && role !== 'STUDENT' && role !== 'SUPER_ADMIN') {
     next({ name: 'Home' })
     return

@@ -1,0 +1,145 @@
+{
+  "timestamp": "2026-06-05T09:36:00.182Z",
+  "summary": {
+    "total": 121,
+    "passed": 121,
+    "failed": 0,
+    "passRate": "100.0%"
+  },
+  "phases": [
+    {
+      "title": "Phase 1: 环境准备 - 创建用户、课程、班级、题目",
+      "total": 16,
+      "passed": 16,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 2: 教师创建考试（固定模式）",
+      "total": 9,
+      "passed": 9,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 3: 教师设置考试题目",
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 4: 教师授权学生（按班级 + 手动添加）",
+      "total": 8,
+      "passed": 8,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 5: 教师发布考试",
+      "total": 7,
+      "passed": 7,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 6: 学生进入考试（获取试卷）",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 7: 学生答题（5种题型）",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 8: 学生草稿保存",
+      "total": 4,
+      "passed": 4,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 9: 学生提交答案（重提交与限制）",
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 10: 学生交卷（完成考试）",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 11: 自动判题与成绩计算",
+      "total": 4,
+      "passed": 4,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 12: 学生查看成绩",
+      "total": 3,
+      "passed": 3,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 13: 教师查看成绩与提交详情",
+      "total": 4,
+      "passed": 4,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 14: 教师人工评分",
+      "total": 1,
+      "passed": 1,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 15: 防作弊与监控流程",
+      "total": 12,
+      "passed": 12,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 16: 考试状态管理（暂停/恢复/强制结束/重开）",
+      "total": 9,
+      "passed": 9,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 17: 随机组卷模式全流程",
+      "total": 12,
+      "passed": 12,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 18: 边界条件与异常场景",
+      "total": 6,
+      "passed": 6,
+      "failed": 0,
+      "passRate": "100%"
+    },
+    {
+      "title": "Phase 19: 清理测试数据",
+      "total": 5,
+      "passed": 5,
+      "failed": 0,
+      "passRate": "100%"
+    }
+  ],
+  "failures": []
+}

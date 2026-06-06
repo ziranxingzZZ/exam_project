@@ -1,5 +1,5 @@
 <template>
-  <div class="db-maintenance-page">
+  <div class="db-maintenance-page" v-if="userStore.userRole === 'SUPER_ADMIN'">
     <el-card>
       <template #header>
         <h2>数据库维护管理</h2>
@@ -18,9 +18,9 @@
             <el-table-column type="expand">
               <template #default="{ row }">
                 <div class="expand-content" v-loading="expandLoading">
-                  <el-descriptions title="列信息" :column="2" border size="small" v-if="expandColumns.length">
+                  <el-descriptions title="列信息" :column="2" border size="small" v-if="expandData.get(row.tableName)?.columns?.length">
                     <el-descriptions-item
-                      v-for="col in expandColumns"
+                      v-for="col in expandData.get(row.tableName).columns"
                       :key="col.columnName"
                       :label="col.columnName"
                     >
@@ -36,11 +36,11 @@
                       </span>
                     </el-descriptions-item>
                   </el-descriptions>
-                  <el-empty v-if="!expandColumns.length && !expandLoading" description="暂无列信息" :image-size="40" />
+                  <el-empty v-if="!expandData.get(row.tableName)?.columns?.length && !expandLoading" description="暂无列信息" :image-size="40" />
 
-                  <el-descriptions title="索引信息" :column="2" border size="small" style="margin-top:16px" v-if="expandIndexes.length">
+                  <el-descriptions title="索引信息" :column="2" border size="small" style="margin-top:16px" v-if="expandData.get(row.tableName)?.indexes?.length">
                     <el-descriptions-item
-                      v-for="idx in expandIndexes"
+                      v-for="idx in expandData.get(row.tableName).indexes"
                       :key="idx.indexName"
                       :label="idx.indexName"
                     >
@@ -53,7 +53,7 @@
                       </span>
                     </el-descriptions-item>
                   </el-descriptions>
-                  <el-empty v-if="!expandIndexes.length && !expandLoading" description="暂无索引信息" :image-size="40" />
+                  <el-empty v-if="!expandData.get(row.tableName)?.indexes?.length && !expandLoading" description="暂无索引信息" :image-size="40" />
                 </div>
               </template>
             </el-table-column>
@@ -155,7 +155,9 @@
 import { ref, onMounted } from 'vue'
 import { systemMonitorAPI } from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
+import { useUserStore } from '../store/user'
 
+const userStore = useUserStore()
 const activeTab = ref('tables')
 
 // ---- 表概览 ----
@@ -164,8 +166,7 @@ const tables = ref([])
 const analyzeLoading = ref('')
 const optimizeLoading = ref('')
 const expandLoading = ref(false)
-const expandColumns = ref([])
-const expandIndexes = ref([])
+const expandData = ref(new Map())
 
 const loadTables = async () => {
   tablesLoading.value = true
@@ -181,20 +182,16 @@ const loadTables = async () => {
 
 const handleExpandChange = async (row, expandedRows) => {
   if (!expandedRows.includes(row)) {
-    expandColumns.value = []
-    expandIndexes.value = []
+    expandData.value.delete(row.tableName)
     return
   }
   expandLoading.value = true
-  expandColumns.value = []
-  expandIndexes.value = []
   try {
     const [colRes, idxRes] = await Promise.all([
       systemMonitorAPI.getTableColumns(row.tableName),
       systemMonitorAPI.getTableIndexes(row.tableName)
     ])
-    expandColumns.value = colRes.data || []
-    expandIndexes.value = idxRes.data || []
+    expandData.value.set(row.tableName, { columns: colRes.data || [], indexes: idxRes.data || [] })
   } catch (e) {
     ElMessage.error('加载详情失败：' + (e.response?.data?.message || e.message))
   } finally {
@@ -203,6 +200,15 @@ const handleExpandChange = async (row, expandedRows) => {
 }
 
 const handleAnalyze = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要对表 ${row.tableName} 执行 ANALYZE 操作吗？此操作可能会对表加读锁，请在低峰期执行。`,
+      '确认分析',
+      { confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
   analyzeLoading.value = row.tableName
   try {
     await systemMonitorAPI.analyzeTable(row.tableName)
@@ -216,6 +222,15 @@ const handleAnalyze = async (row) => {
 }
 
 const handleOptimize = async (row) => {
+  try {
+    await ElMessageBox.confirm(
+      `确定要对表 ${row.tableName} 执行 OPTIMIZE 操作吗？此操作会锁表，可能导致该表暂时不可用，请在低峰期执行。`,
+      '确认优化',
+      { confirmButtonText: '确认', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
   optimizeLoading.value = row.tableName
   try {
     await systemMonitorAPI.optimizeTable(row.tableName)

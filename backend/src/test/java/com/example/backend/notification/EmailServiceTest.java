@@ -50,6 +50,7 @@ class EmailServiceTest {
     void setUp() {
         ReflectionTestUtils.setField(emailService, "mailFrom", MAIL_FROM);
         ReflectionTestUtils.setField(emailService, "siteName", SITE_NAME);
+        ReflectionTestUtils.setField(emailService, "self", emailService);
     }
 
     // ════════════════════════════════════════════════════════════════════

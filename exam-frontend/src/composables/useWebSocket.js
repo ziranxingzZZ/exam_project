@@ -10,6 +10,7 @@ const CONNECTION_STATE = {
 
 // 消息类型与回调映射
 const MESSAGE_HANDLERS = {
+  COUNTDOWN: 'examCountdown',
   EXAM_COUNTDOWN: 'examCountdown',
   EXAM_PAUSED: 'examPaused',
   EXAM_RESUMED: 'examResumed',
@@ -22,7 +23,7 @@ const MESSAGE_HANDLERS = {
 const RECONNECT_CONFIG = {
   BASE_DELAY: 1000,
   MAX_DELAY: 30000,
-  MAX_ATTEMPTS: Infinity
+  MAX_ATTEMPTS: 50
 }
 
 // 单例状态，跨组件共享同一连接
@@ -43,7 +44,8 @@ function createWebSocketInstance() {
     examResumed: [],
     examEnded: [],
     anomalyAlert: [],
-    newNotification: []
+    newNotification: [],
+    reconnected: []
   }
 
   let ws = null
@@ -82,9 +84,15 @@ function createWebSocketInstance() {
     }
 
     ws.onopen = () => {
+      const wasReconnecting = state.connectionState.value === CONNECTION_STATE.RECONNECTING;
       state.connectionState.value = CONNECTION_STATE.CONNECTED
       state.reconnectAttempts.value = 0
       state.lastError.value = null
+      if (wasReconnecting) {
+        callbacks.reconnected.forEach(fn => {
+          try { fn(); } catch (err) { /* silent */ }
+        });
+      }
     }
 
     ws.onmessage = (event) => {
@@ -128,7 +136,8 @@ function createWebSocketInstance() {
 
   function scheduleReconnect() {
     if (intentionalClose) return
-    if (!localStorage.getItem('token')) return
+    const token = localStorage.getItem('token')
+    if (!token) return
 
     if (state.reconnectAttempts.value >= RECONNECT_CONFIG.MAX_ATTEMPTS) return
 
@@ -144,6 +153,11 @@ function createWebSocketInstance() {
     state.reconnectAttempts.value++
 
     reconnectTimer = setTimeout(() => {
+      const currentToken = localStorage.getItem('token')
+      if (!currentToken) {
+        state.connectionState.value = CONNECTION_STATE.DISCONNECTED
+        return
+      }
       connect(currentToken)
     }, actualDelay)
   }

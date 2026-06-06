@@ -9,7 +9,9 @@ vi.mock('../api', () => ({
     searchStudents: vi.fn(),
     getStudentsByIds: vi.fn(),
     setExamStudents: vi.fn(),
-    getExamStudents: vi.fn()
+    getExamStudents: vi.fn(),
+    setExamClasses: vi.fn(),
+    getExamClasses: vi.fn()
   },
   classAPI: {
     list: vi.fn(),
@@ -64,10 +66,7 @@ const mockClasses = [
   { id: 102, name: '二班' }
 ]
 
-const mockClassStudents = [
-  { id: 1, username: 'student1', role: 'STUDENT' },
-  { id: 2, username: 'student2', role: 'STUDENT' }
-]
+const mockClassStudents = [1, 2]
 
 describe('ExamStudentManager', () => {
   let wrapper
@@ -401,7 +400,7 @@ describe('ExamStudentManager', () => {
     await wrapper.vm.addClassStudents(clazz)
 
     expect(classAPI.getStudents).toHaveBeenCalledWith(101)
-    expect(examAPI.setExamStudents).toHaveBeenCalled()
+    expect(examAPI.setExamClasses).toHaveBeenCalled()
     expect(ElMessage.success).toHaveBeenCalled()
   })
 
@@ -437,7 +436,9 @@ describe('ExamStudentManager', () => {
 
     await wrapper.vm.addClassStudents(clazz)
 
-    expect(ElMessage.error).toHaveBeenCalledWith('添加班级学生失败')
+    expect(ElMessage.error).toHaveBeenCalledWith(
+      expect.stringContaining('添加班级学生失败')
+    )
   })
 
   it('published exam disables save button', async () => {

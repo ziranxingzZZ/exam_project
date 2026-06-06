@@ -12,13 +12,17 @@ import com.example.backend.user.Role;
 import com.example.backend.security.ExamUserDetails;
 import com.example.backend.websocket.WebSocketNotificationService;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -33,9 +37,6 @@ public class NotificationService {
     private final ExamUserMapper examUserMapper;
     private final EmailService emailService;
     private final WebSocketNotificationService webSocketNotificationService;
-
-    @Value("${app.notification.email-enabled:false}")
-    private boolean emailNotificationEnabled;
 
     public NotificationService(
             UserMessageMapper userMessageMapper,
@@ -70,7 +71,7 @@ public class NotificationService {
         message.setCreatedAt(LocalDateTime.now());
         userMessageMapper.insert(message);
 
-        webSocketNotificationService.sendNewNotification(userId, title, content);
+        webSocketNotificationService.sendNewNotification(userId, message.getId(), title, content);
 
         sendEmailIfNeeded(userId, title, content, type);
     }
@@ -90,17 +91,71 @@ public class NotificationService {
             }
             String realName = user.getRealName() != null ? user.getRealName() : user.getUsername();
 
-            // sendEmailIfNeeded 只有标题和内容，缺少结构化数据（如考试时间、分数等）
-            // 统一使用简单邮件模板，结构化邮件应由具体业务方法直接调用 EmailService 发送
-            emailService.sendSimpleEmail(email, title, content);
+            // 使用 HTML 邮件确保 UTF-8 编码，避免中文乱码
+            String htmlContent = buildNotificationHtml(title, content, realName);
+            emailService.sendHtmlEmail(email, title, htmlContent);
         } catch (Exception e) {
             log.warn("发送邮件通知失败, userId={}, error={}", userId, e.getMessage());
         }
     }
 
+    private String buildNotificationHtml(String title, String content, String realName) {
+        String escapedTitle = escapeHtml(title);
+        String escapedContent = escapeHtml(content);
+        String escapedName = escapeHtml(realName);
+        String template = """
+            <!DOCTYPE html>
+            <html>
+            <head><meta charset="UTF-8"></head>
+            <body style="font-family:'Microsoft YaHei','Helvetica Neue',Arial,sans-serif;margin:0;padding:20px;background:#f5f7fa;">
+              <div style="max-width:600px;margin:0 auto;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.1);">
+                <div style="background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);padding:24px;color:#fff;">
+                  <h2 style="margin:0;font-size:20px;">__TITLE__</h2>
+                </div>
+                <div style="padding:24px;">
+                  <p style="color:#666;margin:0 0 8px;">__NAME__，您好：</p>
+                  <div style="background:#f5f7fa;border-radius:6px;padding:16px;margin:16px 0;color:#333;line-height:1.6;">__CONTENT__</div>
+                  <p style="color:#999;font-size:12px;margin-top:24px;">此邮件由系统自动发送，请勿回复</p>
+                </div>
+              </div>
+            </body>
+            </html>
+            """;
+        return template
+                .replace("__TITLE__", escapedTitle)
+                .replace("__NAME__", escapedName)
+                .replace("__CONTENT__", escapedContent);
+    }
+
+    private String escapeHtml(String text) {
+        if (text == null) return "";
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;");
+    }
+
     public void sendToUsers(List<Long> userIds, String title, String content, String type, String referenceType, Long referenceId) {
+        if (userIds == null || userIds.isEmpty()) return;
+        LocalDateTime now = LocalDateTime.now();
+        List<UserMessage> messages = new ArrayList<>();
         for (Long userId : userIds) {
-            sendToUser(userId, title, content, type, referenceType, referenceId);
+            UserMessage message = new UserMessage();
+            message.setUserId(userId);
+            message.setTitle(title);
+            message.setContent(content);
+            message.setType(type);
+            message.setReferenceType(referenceType);
+            message.setReferenceId(referenceId);
+            message.setIsRead(0);
+            message.setCreatedAt(now);
+            messages.add(message);
+        }
+        // Batch insert
+        for (UserMessage msg : messages) {
+            userMessageMapper.insert(msg);
+        }
+        // Send WebSocket and email notifications
+        for (UserMessage msg : messages) {
+            webSocketNotificationService.sendNewNotification(msg.getUserId(), msg.getId(), title, content);
+            sendEmailIfNeeded(msg.getUserId(), title, content, type);
         }
     }
 
@@ -109,6 +164,7 @@ public class NotificationService {
                 new QueryWrapper<MessageTemplate>().eq("code", templateCode).eq("enabled", 1));
         
         if (template == null) {
+            log.warn("消息模板未找到或已禁用: templateCode={}", templateCode);
             return;
         }
 
@@ -257,6 +313,8 @@ public class NotificationService {
         announcement.setPublishedAt(LocalDateTime.now());
         announcement.setUpdatedAt(LocalDateTime.now());
         announcementMapper.updateById(announcement);
+        // Send notifications to users based on target role
+        sendAnnouncementNotification(announcement);
     }
 
     public void deleteAnnouncement(ExamUserDetails actor, Long announcementId) {
@@ -324,17 +382,18 @@ public class NotificationService {
             }
         }
 
-        int totalSent = 0;
+        Set<Long> studentIds = new LinkedHashSet<>();
         for (Long classId : classIds) {
             List<ClassStudent> students = classStudentMapper.selectList(
                     new QueryWrapper<ClassStudent>().eq("class_id", classId));
-
             for (ClassStudent student : students) {
-                sendToUser(student.getStudentId(), title, content, type, referenceType, referenceId);
-                totalSent++;
+                studentIds.add(student.getStudentId());
             }
         }
-        return totalSent;
+
+        List<Long> studentIdList = new ArrayList<>(studentIds);
+        sendToUsers(studentIdList, title, content, type, referenceType, referenceId);
+        return studentIdList.size();
     }
 
     private boolean canManageClass(Long userId, Long classId) {
@@ -355,9 +414,22 @@ public class NotificationService {
         return count > 0;
     }
 
+    private void sendAnnouncementNotification(SystemAnnouncement announcement) {
+        String targetRole = announcement.getTargetRole();
+        List<ExamUser> users;
+        if ("ALL".equals(targetRole) || targetRole == null) {
+            users = examUserMapper.selectList(null);
+        } else {
+            users = examUserMapper.selectList(
+                    new QueryWrapper<ExamUser>().eq("role", targetRole));
+        }
+        List<Long> userIds = users.stream().map(ExamUser::getId).collect(Collectors.toList());
+        sendToUsers(userIds, announcement.getTitle(), announcement.getContent(), "SYSTEM", "ANNOUNCEMENT", announcement.getId());
+    }
+
     private void assertAdmin(ExamUserDetails actor) {
         if (actor.getRole() != Role.SUPER_ADMIN) {
-            throw new IllegalStateException("仅管理员可操作");
+            throw new AccessDeniedException("仅管理员可操作");
         }
     }
 }

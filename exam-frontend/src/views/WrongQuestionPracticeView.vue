@@ -347,6 +347,8 @@ const selectedAnswer = ref('')
 const showResult = ref(false)
 const answeredQuestions = ref(new Set())
 const questionResults = ref({})
+const submitting = ref(false)
+const currentExplanation = ref('')
 
 const currentQuestion = computed(() => {
   return questions.value[currentIndex.value] || {}
@@ -361,12 +363,17 @@ const isCorrect = computed(() => {
 })
 
 const getOptions = (question) => {
-  if (!question.choiceOptionsJson) return []
-  try {
-    return JSON.parse(question.choiceOptionsJson)
-  } catch {
-    return []
+  if (question.choiceOptions && Array.isArray(question.choiceOptions)) {
+    return question.choiceOptions
   }
+  if (question.choiceOptionsJson) {
+    try {
+      return JSON.parse(question.choiceOptionsJson)
+    } catch {
+      return []
+    }
+  }
+  return []
 }
 
 const isOptionSelected = (option) => {
@@ -435,7 +442,8 @@ const getDifficultyTagType = (diff) => {
 const loadPreview = async () => {
   try {
     const params = {
-      includeMastered: false
+      includeMastered: false,
+      scope: config.value.scope
     }
     if (config.value.difficulties.length > 0) {
       params.difficulty = config.value.difficulties.join(',')
@@ -461,7 +469,8 @@ const startPractice = async () => {
   loading.value = true
   try {
     const params = {
-      includeMastered: false
+      includeMastered: false,
+      scope: config.value.scope
     }
     if (config.value.difficulties.length > 0) {
       params.difficulty = config.value.difficulties.join(',')
@@ -494,37 +503,35 @@ const startPractice = async () => {
 }
 
 const submitAnswer = async () => {
-  if (!selectedAnswer.value) return
-  
-  const question = currentQuestion.value
-  let correct = false
-  
-  if (question.type === 'SINGLE_CHOICE' || question.type === 'MULTIPLE_CHOICE') {
-    correct = selectedAnswer.value === question.choiceCorrectOption
-  } else if (question.type === 'TRUE_FALSE') {
-    correct = selectedAnswer.value === question.choiceCorrectOption
-  } else if (question.type === 'FILL_BLANK') {
-    correct = selectedAnswer.value.trim().toLowerCase() === (question.choiceCorrectOption || '').trim().toLowerCase()
+  if (!selectedAnswer.value && currentQuestion.value.type !== 'PROGRAMMING') {
+    ElMessage.warning('请选择答案')
+    return
   }
   
-  answeredQuestions.value.add(currentIndex.value)
-  questionResults.value[currentIndex.value] = correct
-  showResult.value = true
-  
-  if (correct) {
-    ElMessage.success('回答正确！')
-    try {
-      await wrongQuestionAPI.markMastered(question.id)
-    } catch (e) {
-      // 忽略
+  submitting.value = true
+  try {
+    const response = await wrongQuestionAPI.submitPractice({
+      questionId: currentQuestion.value.id,
+      answer: selectedAnswer.value || ''
+    })
+    
+    if (response?.success && response.data) {
+      isCorrect.value = response.data.correct
+      showResult.value = true
+      
+      if (isCorrect.value) {
+        ElMessage.success('回答正确！')
+      } else {
+        ElMessage.error('回答错误')
+      }
+      
+      // Show explanation
+      currentExplanation.value = response.data.explanationText || '暂无解析'
     }
-  } else {
-    ElMessage.error('回答错误')
-    try {
-      await wrongQuestionAPI.add(question.id)
-    } catch (e) {
-      console.error('Failed to update wrong question record', e)
-    }
+  } catch (error) {
+    ElMessage.error('提交答案失败')
+  } finally {
+    submitting.value = false
   }
 }
 

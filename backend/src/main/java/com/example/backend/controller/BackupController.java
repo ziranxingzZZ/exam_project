@@ -11,6 +11,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.File;
@@ -30,6 +31,7 @@ public class BackupController {
     }
 
     @PostMapping("/create")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Result<BackupRecord> createBackup(@RequestBody Map<String, String> request) {
         ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
         String backupType = request.getOrDefault("backupType", "FULL");
@@ -38,6 +40,7 @@ public class BackupController {
     }
 
     @PostMapping("/restore/{id}")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Result<Void> restoreBackup(@PathVariable Long id) {
         ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
         backupService.restoreBackup(actor, id);
@@ -45,6 +48,7 @@ public class BackupController {
     }
 
     @GetMapping("/list")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Result<List<BackupRecord>> listBackups() {
         ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
         List<BackupRecord> records = backupService.listBackups(actor);
@@ -52,6 +56,7 @@ public class BackupController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public Result<Void> deleteBackup(@PathVariable Long id) {
         ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
         backupService.deleteBackup(actor, id);
@@ -59,6 +64,7 @@ public class BackupController {
     }
 
     @GetMapping("/download/{id}")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<Resource> downloadBackup(@PathVariable Long id) {
         ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
         File file = backupService.downloadBackup(actor, id);

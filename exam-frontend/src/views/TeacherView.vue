@@ -406,11 +406,19 @@
                     </el-tag>
                   </template>
                 </el-table-column>
+                <el-table-column label="归属" width="100">
+                  <template #default="scope">
+                    <el-tag v-if="isQuestionOwnedByMe(scope.row)" type="primary" effect="plain" size="small">我的</el-tag>
+                    <el-tooltip v-else content="仅创建者可编辑，公共题与共享题仅可查看/引用" placement="top">
+                      <el-tag type="info" effect="plain" size="small">只读</el-tag>
+                    </el-tooltip>
+                  </template>
+                </el-table-column>
                 <el-table-column prop="timeLimitMs" label="时间(ms)" width="100" />
                 <el-table-column prop="memoryLimitMb" label="内存(MB)" width="100" />
                 <el-table-column label="操作" width="380" fixed="right">
                   <template #default="scope">
-                    <el-button size="small" type="primary" link @click="openEditQuestion(scope.row.id)">
+                    <el-button size="small" type="primary" link :disabled="!isQuestionOwnedByMe(scope.row)" @click="openEditQuestion(scope.row.id)">
                       <el-icon><Edit /></el-icon>编辑
                     </el-button>
                     <el-button
@@ -418,6 +426,7 @@
                       size="small"
                       type="success"
                       link
+                      :disabled="!isQuestionOwnedByMe(scope.row)"
                       @click="openTestCases(scope.row)"
                     >测试</el-button>
                     <el-button
@@ -425,19 +434,21 @@
                       size="small"
                       type="info"
                       link
+                      :disabled="!isQuestionOwnedByMe(scope.row)"
                       @click="openSolutionManager(scope.row)"
                     >解法</el-button>
                     <el-button
                       size="small"
                       :type="scope.row.published ? 'warning' : 'success'"
                       link
+                      :disabled="!isQuestionOwnedByMe(scope.row)"
                       @click="toggleQuestionPublish(scope.row)"
                     >{{ scope.row.published ? '下架' : '上架' }}</el-button>
                     <el-button size="small" link @click="toggleQuestionFavorite(scope.row)">
                       <el-icon><Star /></el-icon>{{ scope.row._favorited ? '取消收藏' : '收藏' }}
                     </el-button>
                     <el-button size="small" type="info" link @click="openShareQuestion(scope.row)">共享</el-button>
-                    <el-button size="small" type="danger" link @click="deleteQuestion(scope.row.id)">
+                    <el-button size="small" type="danger" link :disabled="!isQuestionOwnedByMe(scope.row)" @click="deleteQuestion(scope.row.id)">
                       <el-icon><Delete /></el-icon>删除
                     </el-button>
                   </template>
@@ -1598,17 +1609,36 @@
       </el-dialog>
 
       <!-- 作业题目设置对话框 -->
-      <el-dialog v-model="homeworkQuestionsDialogVisible" :title="homeworkQuestionsTarget ? `设置题目 - ${homeworkQuestionsTarget.name}` : '设置题目'" width="900px">
+      <el-dialog v-model="homeworkQuestionsDialogVisible" :title="homeworkQuestionsTarget ? `设置题目 - ${homeworkQuestionsTarget.name}` : '设置题目'" width="1000px" @open="onHomeworkQuestionsDialogOpen">
+        <el-alert
+          :title="`已选 ${selectedHomeworkQuestions.length} 道题，合计 ${totalSelectedScore} 分`"
+          :type="selectedHomeworkQuestions.length > 0 ? 'success' : 'info'"
+          :closable="false"
+          style="margin-bottom: 12px;"
+        />
         <div class="toolbar">
           <div class="toolbar-left">
             <el-input v-model="questionSearchKeyword" placeholder="搜索题目" style="width: 200px;" clearable @keyup.enter="searchQuestionsForHomework" />
+            <el-select v-model="questionFilterType" placeholder="题型" clearable size="default" style="width: 130px;" @change="searchQuestionsForHomework">
+              <el-option label="编程题" value="PROGRAMMING" />
+              <el-option label="单选题" value="SINGLE_CHOICE" />
+              <el-option label="多选题" value="MULTIPLE_CHOICE" />
+              <el-option label="判断题" value="TRUE_FALSE" />
+              <el-option label="填空题" value="FILL_BLANK" />
+            </el-select>
+            <el-select v-model="questionFilterDifficulty" placeholder="难度" clearable size="default" style="width: 100px;" @change="searchQuestionsForHomework">
+              <el-option label="简单" value="EASY" />
+              <el-option label="中等" value="MEDIUM" />
+              <el-option label="困难" value="HARD" />
+            </el-select>
             <el-button type="primary" @click="searchQuestionsForHomework">搜索</el-button>
+            <el-button @click="resetQuestionFilters">重置</el-button>
           </div>
           <div class="toolbar-right">
             <el-button type="success" @click="saveHomeworkQuestions" :loading="homeworkQuestionsSaving">保存题目</el-button>
           </div>
         </div>
-        <el-table :data="availableQuestions" stripe height="400" @selection-change="handleHomeworkQuestionSelection">
+        <el-table ref="homeworkQuestionsTableRef" :data="filteredAvailableQuestions" stripe height="420" row-key="id" @selection-change="handleHomeworkQuestionSelection">
           <el-table-column type="selection" width="50" />
           <el-table-column prop="id" label="ID" width="80" />
           <el-table-column prop="type" label="类型" width="120">
@@ -1637,14 +1667,107 @@
       </el-dialog>
 
       <!-- 作业学生授权对话框 -->
-      <el-dialog v-model="homeworkStudentsDialogVisible" :title="homeworkStudentsTarget ? `授权学生 - ${homeworkStudentsTarget.name}` : '授权学生'" width="900px">
-        <div class="toolbar">
-          <div class="toolbar-left">
-            <el-input v-model="homeworkStudentIdsText" type="textarea" :rows="3" placeholder="输入学生ID，多个用逗号分隔" style="width: 400px;" />
-            <el-button type="primary" @click="saveHomeworkStudents" :loading="homeworkStudentsSaving">保存</el-button>
+      <el-dialog v-model="homeworkStudentsDialogVisible" :title="homeworkStudentsTarget ? `授权学生 - ${homeworkStudentsTarget.name}` : '授权学生'" width="1000px" @open="onHomeworkStudentsDialogOpen">
+        <el-alert
+          :title="`已授权 ${authorizedStudents.length} 名学生${pendingAddStudents.length > 0 ? `（待新增 ${pendingAddStudents.length} 人）` : ''}${pendingRemoveIds.length > 0 ? `（待移除 ${pendingRemoveIds.length} 人）` : ''}`"
+          :type="(pendingAddStudents.length + pendingRemoveIds.length) > 0 ? 'warning' : 'info'"
+          :closable="false"
+          style="margin-bottom: 12px;"
+        />
+        <div class="students-grid">
+          <!-- 左侧：可选学生池 -->
+          <div class="students-pane">
+            <div class="pane-header">
+              <span class="pane-title">可选学生</span>
+              <div class="pane-filters">
+                <el-select v-model="studentPickerClassId" placeholder="按班级筛选" clearable size="small" style="width: 160px;" @change="loadStudentPool">
+                  <el-option v-for="c in classes" :key="c.id" :label="c.name" :value="c.id" />
+                </el-select>
+                <el-input v-model="studentPickerKeyword" placeholder="搜索学号/姓名" size="small" clearable style="width: 160px;" @input="debouncedLoadStudentPool" />
+              </div>
+            </div>
+            <el-table
+              ref="studentPoolTableRef"
+              :data="studentPool"
+              stripe
+              height="380"
+              row-key="id"
+              @selection-change="handleStudentPoolSelection"
+              v-loading="studentPoolLoading"
+            >
+              <el-table-column type="selection" width="50" :selectable="(row) => !authorizedStudentIds.includes(row.id)" />
+              <el-table-column prop="id" label="ID" width="70" />
+              <el-table-column prop="studentNumber" label="学号" width="120" />
+              <el-table-column prop="realName" label="姓名" min-width="100" />
+              <el-table-column prop="username" label="账号" min-width="100" />
+            </el-table>
+            <div style="margin-top: 8px; text-align: right;">
+              <el-pagination
+                v-model:current-page="studentPoolPage"
+                v-model:page-size="studentPoolPageSize"
+                :page-sizes="[10, 20, 50]"
+                :total="studentPoolTotal"
+                layout="total, sizes, prev, pager, next"
+                small
+                @current-change="loadStudentPool"
+                @size-change="loadStudentPool"
+              />
+            </div>
+          </div>
+
+          <!-- 中间操作区 -->
+          <div class="pane-actions">
+            <el-button :disabled="pendingPoolSelection.length === 0" type="primary" plain @click="addSelectedStudents">
+              <el-icon><ArrowRight /></el-icon>
+              添加
+            </el-button>
+            <el-button :disabled="pendingAuthorizedSelection.length === 0" type="warning" plain @click="removeSelectedStudents">
+              <el-icon><ArrowLeft /></el-icon>
+              移除
+            </el-button>
+            <el-divider />
+            <el-input
+              v-model="homeworkStudentIdsText"
+              type="textarea"
+              :rows="3"
+              placeholder="也可手动粘贴学生ID（逗号/换行分隔）"
+              size="small"
+            />
+            <el-button size="small" plain @click="importStudentIdsFromText" :disabled="!homeworkStudentIdsText.trim()">
+              解析为学生
+            </el-button>
+            <el-input v-model.number="directAddStudentId" placeholder="按ID添加单个学生" size="small" style="margin-top: 8px;" @keyup.enter="addStudentById" />
+          </div>
+
+          <!-- 右侧：已授权学生 -->
+          <div class="students-pane">
+            <div class="pane-header">
+              <span class="pane-title">已授权学生</span>
+              <el-button size="small" type="danger" plain :disabled="pendingAuthorizedSelection.length === 0" @click="removeSelectedStudents">
+                <el-icon><Delete /></el-icon>批量移除
+              </el-button>
+            </div>
+            <el-table
+              ref="authorizedStudentsTableRef"
+              :data="authorizedStudents"
+              stripe
+              height="380"
+              row-key="id"
+              @selection-change="handleAuthorizedSelection"
+            >
+              <el-table-column type="selection" width="50" />
+              <el-table-column prop="studentId" label="ID" width="70" />
+              <el-table-column prop="studentNumber" label="学号" width="120" />
+              <el-table-column prop="realName" label="姓名" min-width="100" />
+              <el-table-column prop="username" label="账号" min-width="100" />
+            </el-table>
           </div>
         </div>
-        <el-alert title="请输入学生的ID，多个ID用逗号分隔。可以从班级管理中获取学生ID。" type="info" :closable="false" style="margin-bottom: 16px;" />
+
+        <template #footer>
+          <el-button @click="homeworkStudentsDialogVisible = false">取消</el-button>
+          <el-button type="primary" :loading="homeworkStudentsSaving" @click="saveHomeworkStudents">保存授权</el-button>
+        </template>
       </el-dialog>
 
       <!-- 作业成绩查看对话框 -->
@@ -1772,7 +1895,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, reactive, computed } from 'vue'
+import { ref, onMounted, reactive, computed, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import * as XLSX from 'xlsx'
 import { useUserStore } from '../store/user'
@@ -2065,14 +2188,64 @@ const homeworkClassMap = reactive({})
 const homeworkQuestionsDialogVisible = ref(false)
 const homeworkQuestionsSaving = ref(false)
 const homeworkQuestionsTarget = ref(null)
+const homeworkQuestionsTableRef = ref(null)
 const availableQuestions = ref([])
 const questionSearchKeyword = ref('')
+const questionFilterType = ref('')
+const questionFilterDifficulty = ref('')
 const selectedHomeworkQuestions = ref([])
+
+// 按题型/难度/关键字再过滤一次，前端即时响应
+const filteredAvailableQuestions = computed(() => {
+  let list = availableQuestions.value
+  if (questionFilterType.value) {
+    list = list.filter(q => q.type === questionFilterType.value)
+  }
+  if (questionFilterDifficulty.value) {
+    list = list.filter(q => q.difficulty === questionFilterDifficulty.value)
+  }
+  if (questionSearchKeyword.value) {
+    const kw = questionSearchKeyword.value.toLowerCase()
+    list = list.filter(q => (q.title || '').toLowerCase().includes(kw))
+  }
+  return list
+})
+
+// 已选题目总分（避免展示被取消的题）
+const totalSelectedScore = computed(() => {
+  return selectedHomeworkQuestions.value.reduce(
+    (sum, q) => sum + (Number(q.selectedScore) || 0), 0)
+})
+
+const resetQuestionFilters = () => {
+  questionSearchKeyword.value = ''
+  questionFilterType.value = ''
+  questionFilterDifficulty.value = ''
+  searchQuestionsForHomework()
+}
 
 const homeworkStudentsDialogVisible = ref(false)
 const homeworkStudentsSaving = ref(false)
 const homeworkStudentsTarget = ref(null)
 const homeworkStudentIdsText = ref('')
+// 学生授权：双面板数据
+const studentPool = ref([])
+const studentPoolLoading = ref(false)
+const studentPoolPage = ref(1)
+const studentPoolPageSize = ref(10)
+const studentPoolTotal = ref(0)
+const studentPickerClassId = ref(null)
+const studentPickerKeyword = ref('')
+const studentPoolTableRef = ref(null)
+const pendingPoolSelection = ref([])
+const authorizedStudents = ref([])
+const authorizedStudentIds = ref([])
+const pendingAddStudents = ref([])        // 还未提交到后端的新增
+const pendingRemoveIds = ref(new Set())  // 还未提交到后端的待移除
+const pendingAuthorizedSelection = ref([])
+const authorizedStudentsTableRef = ref(null)
+const directAddStudentId = ref(null)
+let studentPoolDebounceTimer = null
 
 const homeworkResultsDialogVisible = ref(false)
 const homeworkResultsLoading = ref(false)
@@ -3210,10 +3383,10 @@ const saveExam = async () => {
       savedExamId = res?.data?.id || res?.data
       ElMessage.success('创建考试成功')
     }
-    // 设置考试班级范围
-    if (savedExamId && examForm.classIds && examForm.classIds.length > 0) {
+    // 设置考试班级范围（包括清空班级的情况）
+    if (savedExamId) {
       try {
-        await examAPI.setExamClasses(savedExamId, examForm.classIds)
+        await examAPI.setExamClasses(savedExamId, examForm.classIds || [])
       } catch (e) {
         // 静默处理考试班级设置失败
       }
@@ -3456,6 +3629,20 @@ const getDifficultyType = (difficulty) => {
 const getDifficultyLabel = (difficulty) => {
   const map = { 'EASY': '简单', 'MEDIUM': '中等', 'HARD': '困难' }
   return map[difficulty] || difficulty
+}
+
+// 当前登录用户
+const currentUserId = computed(() => {
+  return userStore?.user?.id ?? null
+})
+
+// 判断题目是否归当前用户所有（决定是否可编辑/删除/上下架）
+const isQuestionOwnedByMe = (question) => {
+  if (!question) return false
+  if (userStore?.userRole === 'SUPER_ADMIN') return true
+  const uid = currentUserId.value
+  if (uid == null) return false
+  return Number(question.createdBy) === Number(uid)
 }
 
 const formatDate = (dateStr) => {
@@ -3717,21 +3904,27 @@ const unpublishHomework = async (homework) => {
   }
 }
 
-const openHomeworkQuestions = async (homework) => {
+const openHomeworkQuestions = (homework) => {
   homeworkQuestionsTarget.value = homework
   homeworkQuestionsDialogVisible.value = true
+}
+
+const onHomeworkQuestionsDialogOpen = async () => {
+  if (!homeworkQuestionsTarget.value) return
+  // 重置过滤器
+  questionSearchKeyword.value = ''
+  questionFilterType.value = ''
+  questionFilterDifficulty.value = ''
+  selectedHomeworkQuestions.value = []
   await searchQuestionsForHomework()
 }
 
 const searchQuestionsForHomework = async () => {
+  if (!homeworkQuestionsTarget.value) return
   try {
     const response = await questionAPI.list()
     if (response && response.success) {
-      let list = response.data || []
-      if (questionSearchKeyword.value) {
-        const kw = questionSearchKeyword.value.toLowerCase()
-        list = list.filter(q => q.title?.toLowerCase().includes(kw))
-      }
+      const list = response.data || []
       const hwQuestionsRes = await homeworkAPI.getQuestions(homeworkQuestionsTarget.value.id)
       const hwQuestions = hwQuestionsRes?.data || []
       const selectedIds = new Set(hwQuestions.map(hq => hq.questionId))
@@ -3740,6 +3933,17 @@ const searchQuestionsForHomework = async () => {
         selected: selectedIds.has(q.id),
         selectedScore: hwQuestions.find(hq => hq.questionId === q.id)?.score ?? 10
       }))
+      // 预勾选已经设置在作业中的题目（DOM 渲染后调用）
+      await nextTick()
+      const table = homeworkQuestionsTableRef.value
+      if (table && typeof table.clearSelection === 'function') {
+        table.clearSelection()
+        availableQuestions.value.forEach(row => {
+          if (selectedIds.has(row.id) && typeof table.toggleRowSelection === 'function') {
+            table.toggleRowSelection(row, true)
+          }
+        })
+      }
     }
   } catch (error) {
     ElMessage.error('获取题目列表失败')
@@ -3752,20 +3956,28 @@ const handleHomeworkQuestionSelection = (selection) => {
 
 const saveHomeworkQuestions = async () => {
   if (!homeworkQuestionsTarget.value) return
-  const selected = availableQuestions.value.filter(q => q.selected)
-  if (selected.length === 0) {
+  // 使用 selection-change 维护的实时选中数组，不再读 q.selected（初始值已过期）
+  const selected = selectedHomeworkQuestions.value
+  if (!selected || selected.length === 0) {
     ElMessage.warning('请至少选择一道题目')
     return
   }
+  // 合并未勾选但被评分（被取消选中后还留着分值）的题，分值归 0
+  const selectedIds = new Set(selected.map(q => q.id))
+  availableQuestions.value.forEach(q => {
+    if (!selectedIds.has(q.id)) {
+      q.selectedScore = 0
+    }
+  })
   homeworkQuestionsSaving.value = true
   try {
-    const questions = selected.map(q => ({
+    const questions = selected.map((q, idx) => ({
       questionId: q.id,
-      score: q.selectedScore ?? 10,
-      orderIndex: 0
+      score: Number(q.selectedScore ?? 10),
+      orderIndex: idx
     }))
     await homeworkAPI.setQuestions(homeworkQuestionsTarget.value.id, { questions })
-    ElMessage.success('保存题目成功')
+    ElMessage.success(`已保存 ${questions.length} 道题目`)
     homeworkQuestionsDialogVisible.value = false
   } catch (error) {
     ElMessage.error(error.message || '保存题目失败')
@@ -3777,25 +3989,267 @@ const saveHomeworkQuestions = async () => {
 const openHomeworkStudents = (homework) => {
   homeworkStudentsTarget.value = homework
   homeworkStudentIdsText.value = ''
+  pendingAddStudents.value = []
+  pendingRemoveIds.value = new Set()
+  pendingPoolSelection.value = []
+  pendingAuthorizedSelection.value = []
+  directAddStudentId.value = null
   homeworkStudentsDialogVisible.value = true
+}
+
+// 兼容旧调用：直接打开对话框并触发加载
+const onHomeworkStudentsDialogOpen = async () => {
+  await loadAuthorizedStudents()
+  await loadStudentPool()
+}
+
+const loadAuthorizedStudents = async () => {
+  if (!homeworkStudentsTarget.value) return
+  try {
+    const res = await homeworkAPI.getStudents(homeworkStudentsTarget.value.id)
+    if (res && res.success) {
+      authorizedStudents.value = res.data || []
+      authorizedStudentIds.value = authorizedStudents.value.map(s => s.studentId)
+    } else {
+      authorizedStudents.value = []
+      authorizedStudentIds.value = []
+    }
+  } catch (e) {
+    ElMessage.error('加载已授权学生失败：' + (e.message || '未知错误'))
+    authorizedStudents.value = []
+    authorizedStudentIds.value = []
+  }
+}
+
+const loadStudentPool = async () => {
+  studentPoolLoading.value = true
+  try {
+    const params = {
+      page: studentPoolPage.value,
+      size: studentPoolPageSize.value
+    }
+    if (studentPickerClassId.value) {
+      const res = await teacherStudentAPI.listByClass(studentPickerClassId.value)
+      // listByClass 返回的是数组，简单包装为分页结构
+      const list = Array.isArray(res) ? res : (res?.data || [])
+      studentPool.value = list
+      studentPoolTotal.value = list.length
+    } else if (studentPickerKeyword.value.trim()) {
+      const res = await teacherStudentAPI.search(studentPickerKeyword.value.trim())
+      const list = Array.isArray(res) ? res : (res?.data || [])
+      studentPool.value = list
+      studentPoolTotal.value = list.length
+    } else {
+      // 拉取教师名下学生分页
+      const res = await teacherStudentAPI.list()
+      const list = Array.isArray(res) ? res : (res?.data || [])
+      studentPool.value = list
+      studentPoolTotal.value = list.length
+    }
+    // 清理已被选中的项
+    await nextTick()
+    const table = studentPoolTableRef.value
+    if (table && typeof table.clearSelection === 'function') {
+      table.clearSelection()
+      pendingPoolSelection.value = []
+    }
+  } catch (e) {
+    ElMessage.error('加载学生列表失败：' + (e.message || '未知错误'))
+    studentPool.value = []
+    studentPoolTotal.value = 0
+  } finally {
+    studentPoolLoading.value = false
+  }
+}
+
+const debouncedLoadStudentPool = () => {
+  if (studentPoolDebounceTimer) clearTimeout(studentPoolDebounceTimer)
+  studentPoolDebounceTimer = setTimeout(() => {
+    studentPoolPage.value = 1
+    loadStudentPool()
+  }, 300)
+}
+
+const handleStudentPoolSelection = (selection) => {
+  pendingPoolSelection.value = selection
+}
+
+const handleAuthorizedSelection = (selection) => {
+  pendingAuthorizedSelection.value = selection
+}
+
+// 添加（带去重），右侧移除逻辑也共用此方法
+const addSelectedStudents = () => {
+  if (pendingPoolSelection.value.length === 0) return
+  const existingIds = new Set(authorizedStudents.value.map(s => s.studentId))
+  const newOnes = pendingPoolSelection.value.filter(s => !existingIds.has(s.id))
+  if (newOnes.length === 0) {
+    ElMessage.info('所选学生均已授权')
+    return
+  }
+  const additions = newOnes.map(s => ({
+    id: 'pending-' + s.id,  // 临时 row-key
+    studentId: s.id,
+    realName: s.realName,
+    username: s.username,
+    studentNumber: s.studentNumber,
+    _pending: true
+  }))
+  authorizedStudents.value.push(...additions)
+  pendingAddStudents.value.push(...newOnes)
+  // 同时取消这些项在可选池中的勾选
+  const table = studentPoolTableRef.value
+  if (table) {
+    newOnes.forEach(s => {
+      const row = studentPool.value.find(r => r.id === s.id)
+      if (row && typeof table.toggleRowSelection === 'function') {
+        table.toggleRowSelection(row, false)
+      }
+    })
+  }
+  pendingPoolSelection.value = []
+  authorizedStudentIds.value = authorizedStudents.value.map(s => s.studentId)
+  ElMessage.success(`已添加 ${additions.length} 名学生（待保存）`)
+}
+
+const removeSelectedStudents = () => {
+  if (pendingAuthorizedSelection.value.length === 0) return
+  const removing = pendingAuthorizedSelection.value
+  removing.forEach(s => {
+    if (s._pending) {
+      // 取消尚未提交到后端的新增
+      pendingAddStudents.value = pendingAddStudents.value.filter(a => a.id !== s.studentId)
+    } else {
+      // 标记为待移除
+      pendingRemoveIds.value.add(s.studentId)
+    }
+  })
+  authorizedStudents.value = authorizedStudents.value.filter(s => !removing.includes(s))
+  authorizedStudentIds.value = authorizedStudents.value.map(s => s.studentId)
+  pendingAuthorizedSelection.value = []
+  // 触发响应式更新（Set 没有被 ref 包装时需要）
+  pendingRemoveIds.value = new Set(pendingRemoveIds.value)
+  ElMessage.success(`已标记移除 ${removing.length} 名学生（待保存）`)
+}
+
+const importStudentIdsFromText = async () => {
+  const text = homeworkStudentIdsText.value.trim()
+  if (!text) {
+    ElMessage.warning('请先粘贴学生ID')
+    return
+  }
+  const ids = text.split(/[,\s\n;，；\r]+/)
+    .map(s => parseInt(s.trim()))
+    .filter(n => Number.isFinite(n) && n > 0)
+  if (ids.length === 0) {
+    ElMessage.warning('未解析出有效学生ID')
+    return
+  }
+  // 检查是否全部已授权
+  const existingIds = new Set(authorizedStudents.value.map(s => s.studentId))
+  const dupIds = ids.filter(id => existingIds.has(id))
+  if (dupIds.length === ids.length) {
+    ElMessage.warning('所有 ID 已在授权列表中')
+    return
+  }
+  // 拉取这些学生信息
+  try {
+    const list = await teacherStudentAPI.list()
+    const allStudents = Array.isArray(list) ? list : (list?.data || [])
+    const matched = ids
+      .filter(id => !existingIds.has(id))
+      .map(id => allStudents.find(s => Number(s.id) === id))
+      .filter(Boolean)
+    if (matched.length === 0) {
+      ElMessage.warning('未找到匹配的学生账号')
+      return
+    }
+    authorizedStudents.value.push(...matched.map(s => ({
+      id: 'pending-' + s.id,
+      studentId: s.id,
+      realName: s.realName,
+      username: s.username,
+      studentNumber: s.studentNumber,
+      _pending: true
+    })))
+    pendingAddStudents.value.push(...matched)
+    authorizedStudentIds.value = authorizedStudents.value.map(s => s.studentId)
+    ElMessage.success(`解析并加入 ${matched.length} 名学生`)
+    homeworkStudentIdsText.value = ''
+  } catch (e) {
+    ElMessage.error('解析失败：' + (e.message || '未知错误'))
+  }
+}
+
+const addStudentById = async () => {
+  const id = Number(directAddStudentId.value)
+  if (!Number.isFinite(id) || id <= 0) {
+    ElMessage.warning('请输入有效学生ID')
+    return
+  }
+  if (authorizedStudentIds.value.includes(id)) {
+    ElMessage.warning('该学生已在授权列表中')
+    return
+  }
+  try {
+    const list = await teacherStudentAPI.list()
+    const allStudents = Array.isArray(list) ? list : (list?.data || [])
+    const student = allStudents.find(s => Number(s.id) === id)
+    if (!student) {
+      ElMessage.warning('未找到该学生账号')
+      return
+    }
+    authorizedStudents.value.push({
+      id: 'pending-' + student.id,
+      studentId: student.id,
+      realName: student.realName,
+      username: student.username,
+      studentNumber: student.studentNumber,
+      _pending: true
+    })
+    pendingAddStudents.value.push(student)
+    authorizedStudentIds.value = authorizedStudents.value.map(s => s.studentId)
+    directAddStudentId.value = null
+    ElMessage.success(`已添加学生：${student.realName || student.username}`)
+  } catch (e) {
+    ElMessage.error('添加失败：' + (e.message || '未知错误'))
+  }
 }
 
 const saveHomeworkStudents = async () => {
   if (!homeworkStudentsTarget.value) return
-  const text = homeworkStudentIdsText.value.trim()
-  if (!text) {
-    ElMessage.warning('请输入学生ID')
-    return
-  }
-  const ids = text.split(',').map(s => parseInt(s.trim())).filter(n => !isNaN(n))
-  if (ids.length === 0) {
-    ElMessage.warning('请输入有效的学生ID')
+  // 合并变更
+  const finalIds = new Set()
+  // 1. 已存在且未被标记移除的
+  authorizedStudents.value.forEach(s => {
+    if (!s._pending && !pendingRemoveIds.value.has(s.studentId)) {
+      finalIds.add(s.studentId)
+    }
+  })
+  // 2. 新增的
+  pendingAddStudents.value.forEach(s => finalIds.add(Number(s.id) || s.studentId))
+  if (finalIds.size === 0 && pendingRemoveIds.value.size === 0) {
+    ElMessage.warning('当前没有需要保存的变更')
     return
   }
   homeworkStudentsSaving.value = true
   try {
-    await homeworkAPI.setStudents(homeworkStudentsTarget.value.id, { studentIds: ids })
-    ElMessage.success('保存学生成功')
+    // 1. 增量删除（如果有）
+    if (pendingRemoveIds.value.size > 0) {
+      for (const sid of pendingRemoveIds.value) {
+        await homeworkAPI.removeStudent(homeworkStudentsTarget.value.id, sid)
+      }
+    }
+    // 2. 批量设置（仅当有 pending 新增时调用 setStudents 整体覆盖）
+    if (pendingAddStudents.value.length > 0) {
+      const newIds = Array.from(finalIds)
+      await homeworkAPI.setStudents(homeworkStudentsTarget.value.id, { studentIds: newIds })
+    } else if (pendingRemoveIds.value.size > 0) {
+      // 仅删除场景：把现有未删的 ID 重新 set 一次，保证一致性
+      const remaining = Array.from(finalIds)
+      await homeworkAPI.setStudents(homeworkStudentsTarget.value.id, { studentIds: remaining })
+    }
+    ElMessage.success('学生授权已保存')
     homeworkStudentsDialogVisible.value = false
   } catch (error) {
     ElMessage.error(error.message || '保存学生失败')
@@ -4650,6 +5104,51 @@ const removeCourseTeacher = async (teacher) => {
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
+}
+
+/* 作业学生授权对话框：左右双面板 + 中间操作区 */
+.students-grid {
+  display: grid;
+  grid-template-columns: 1fr 200px 1fr;
+  gap: 12px;
+  align-items: stretch;
+}
+.students-pane {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 6px;
+  padding: 8px;
+  background: var(--el-bg-color);
+  display: flex;
+  flex-direction: column;
+}
+.pane-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pane-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--el-text-color-primary);
+}
+.pane-filters {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.pane-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  justify-content: center;
+  padding: 8px 0;
+}
+.pane-actions .el-divider {
+  margin: 4px 0;
 }
 
 /* 表格卡片 */

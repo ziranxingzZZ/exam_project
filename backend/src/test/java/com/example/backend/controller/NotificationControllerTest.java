@@ -451,7 +451,7 @@ class NotificationControllerTest {
             securityUtilMock.when(SecurityUtil::currentUserOrThrow).thenReturn(adminUser);
             when(emailService.isEmailConfigured()).thenReturn(true);
             when(emailService.isEmailEnabled()).thenReturn(true);
-            doNothing().when(emailService).sendSimpleEmail(anyString(), anyString(), anyString());
+            doNothing().when(emailService).sendSimpleEmailSync(anyString(), anyString(), anyString());
 
             Result<Map<String, Object>> result = notificationController.testEmail(Map.of("to", "test@example.com"));
 
@@ -466,7 +466,7 @@ class NotificationControllerTest {
             when(emailService.isEmailConfigured()).thenReturn(true);
             when(emailService.isEmailEnabled()).thenReturn(true);
             doThrow(new RuntimeException("SMTP连接失败"))
-                    .when(emailService).sendSimpleEmail(anyString(), anyString(), anyString());
+                    .when(emailService).sendSimpleEmailSync(anyString(), anyString(), anyString());
 
             Result<Map<String, Object>> result = notificationController.testEmail(Map.of("to", "test@example.com"));
 

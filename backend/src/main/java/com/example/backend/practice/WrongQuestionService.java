@@ -361,6 +361,40 @@ public class WrongQuestionService {
         return result;
     }
 
+    public List<Question> applyScopeFilter(Long userId, List<Question> questions, String scope) {
+        if (scope == null || scope.isBlank() || "all".equalsIgnoreCase(scope)) {
+            return questions;
+        }
+
+        Set<Long> questionIds = questions.stream().map(Question::getId).collect(Collectors.toSet());
+        if (questionIds.isEmpty()) {
+            return questions;
+        }
+
+        List<WrongQuestion> wrongQuestions = wrongQuestionMapper.selectList(
+                new QueryWrapper<WrongQuestion>()
+                        .eq("user_id", userId)
+                        .in("question_id", questionIds)
+        );
+        Map<Long, WrongQuestion> wqMap = wrongQuestions.stream()
+                .collect(Collectors.toMap(WrongQuestion::getQuestionId, wq -> wq));
+
+        return questions.stream().filter(q -> {
+            WrongQuestion wq = wqMap.get(q.getId());
+            if (wq == null) return true;
+
+            switch (scope.toLowerCase()) {
+                case "recent":
+                    return wq.getLastWrongAt() != null
+                            && wq.getLastWrongAt().isAfter(LocalDateTime.now().minusDays(7));
+                case "frequent":
+                    return wq.getWrongCount() != null && wq.getWrongCount() >= 3;
+                default:
+                    return true;
+            }
+        }).collect(Collectors.toList());
+    }
+
     private int getReviewInterval(int wrongCount) {
         if (wrongCount >= 5) return 1;
         if (wrongCount >= 4) return 2;

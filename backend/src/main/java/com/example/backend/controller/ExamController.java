@@ -22,6 +22,7 @@ import com.example.backend.security.ExamUserDetails;
 import com.example.backend.security.SecurityUtil;
 import com.example.backend.user.dto.UserResponse;
 import jakarta.validation.Valid;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,6 +36,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/exams")
 @RateLimit(permits = 30, seconds = 60)
+@Slf4j
 public class ExamController {
     private final ExamService examService;
     private final ExamParticipantMapper participantMapper;
@@ -270,16 +272,20 @@ public class ExamController {
 
         List<Map<String, Object>> results = new ArrayList<>();
         for (ExamResult examResult : examResults) {
-            Exam exam = examService.getByIdOrThrow(examResult.getExamId());
-            if (exam == null) continue;
-
-            Map<String, Object> result = new HashMap<>();
-            result.put("examId", examResult.getExamId());
-            result.put("examName", exam.getName());
-            result.put("score", examResult.getTotalScore());
-            result.put("totalScore", calculateTotalScore(examResult.getExamId()));
-            result.put("submitTime", examResult.getCreatedAt());
-            results.add(result);
+            // 单条脏数据（如考试已软删除）不影响整体列表
+            try {
+                Exam exam = examService.getByIdOrNull(examResult.getExamId());
+                if (exam == null) continue; // 考试已删除，跳过
+                Map<String, Object> result = new HashMap<>();
+                result.put("examId", examResult.getExamId());
+                result.put("examName", exam.getName());
+                result.put("score", examResult.getTotalScore());
+                result.put("totalScore", calculateTotalScore(examResult.getExamId()));
+                result.put("submitTime", examResult.getCreatedAt());
+                results.add(result);
+            } catch (Exception ex) {
+                log.warn("[getMyResults] 跳过脏数据 result_id={} err={}", examResult.getId(), ex.getMessage());
+            }
         }
 
         return Result.ok(results);
@@ -299,15 +305,19 @@ public class ExamController {
                 new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(page, size), qw);
         List<Map<String, Object>> records = new ArrayList<>();
         for (ExamResult examResult : pageResult.getRecords()) {
-            Exam exam = examService.getByIdOrThrow(examResult.getExamId());
-            if (exam == null) continue;
-            Map<String, Object> result = new HashMap<>();
-            result.put("examId", examResult.getExamId());
-            result.put("examName", exam.getName());
-            result.put("score", examResult.getTotalScore());
-            result.put("totalScore", calculateTotalScore(examResult.getExamId()));
-            result.put("submitTime", examResult.getCreatedAt());
-            records.add(result);
+            try {
+                Exam exam = examService.getByIdOrNull(examResult.getExamId());
+                if (exam == null) continue; // 考试已删除，跳过
+                Map<String, Object> result = new HashMap<>();
+                result.put("examId", examResult.getExamId());
+                result.put("examName", exam.getName());
+                result.put("score", examResult.getTotalScore());
+                result.put("totalScore", calculateTotalScore(examResult.getExamId()));
+                result.put("submitTime", examResult.getCreatedAt());
+                records.add(result);
+            } catch (Exception ex) {
+                log.warn("[getMyResultsPaged] 跳过脏数据 result_id={} err={}", examResult.getId(), ex.getMessage());
+            }
         }
         return PageResult.ok(records, pageResult.getTotal(), page, size);
     }

@@ -1,6 +1,7 @@
 package com.example.backend.exam;
 
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.example.backend.course.ClassStudent;
 import com.example.backend.exam.dto.ExamPaperQuestionResponse;
 import com.example.backend.exam.dto.ExamPaperResponse;
 import com.example.backend.exam.dto.ExamResultResponse;
@@ -11,6 +12,8 @@ import com.example.backend.exam.dto.ExamResponse;
 import com.example.backend.exam.dto.SaveDraftRequest;
 import com.example.backend.judge.JudgingService;
 import com.example.backend.mapper.ExamDraftMapper;
+import com.example.backend.mapper.ExamClassMapper;
+import com.example.backend.mapper.ClassStudentMapper;
 import com.example.backend.notification.NotificationService;
 import com.example.backend.mapper.ExamParticipantMapper;
 import com.example.backend.mapper.ExamQuestionMapper;
@@ -63,6 +66,8 @@ public class ExamTakingService {
     private final ExamMonitoringService examMonitoringService;
     private final NotificationService notificationService;
     private final StringRedisTemplate redisTemplate;
+    private final ExamClassMapper examClassMapper;
+    private final ClassStudentMapper classStudentMapper;
 
     @Value("${app.encryption.key}")
     private String hmacKey;
@@ -96,7 +101,9 @@ public class ExamTakingService {
             WrongQuestionService wrongQuestionService,
             ExamMonitoringService examMonitoringService,
             NotificationService notificationService,
-            StringRedisTemplate redisTemplate
+            StringRedisTemplate redisTemplate,
+            ExamClassMapper examClassMapper,
+            ClassStudentMapper classStudentMapper
     ) {
         this.examService = examService;
         this.examStudentMapper = examStudentMapper;
@@ -114,6 +121,8 @@ public class ExamTakingService {
         this.examMonitoringService = examMonitoringService;
         this.notificationService = notificationService;
         this.redisTemplate = redisTemplate;
+        this.examClassMapper = examClassMapper;
+        this.classStudentMapper = classStudentMapper;
     }
 
     @Transactional
@@ -374,20 +383,21 @@ public class ExamTakingService {
 
         // 使用 Redis 分布式锁防止并发重复提交
         String lockKey = "exam_submit:" + examId + ":" + actor.getUserId() + ":" + request.questionId();
-        try {
-            // 尝试获取锁（30秒过期）
-            Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", java.time.Duration.ofSeconds(30));
-            if (locked == null || !locked) {
-                throw new IllegalStateException("正在提交中，请勿重复操作");
-            }
+        Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", java.time.Duration.ofSeconds(30));
+        if (locked == null || !locked) {
+            throw new IllegalStateException("正在提交中，请勿重复操作");
+        }
 
+        try {
             if (exam.getAllowResubmit() == null || exam.getAllowResubmit() != 1) {
                 long existing = submissionMapper.selectCount(new QueryWrapper<ExamSubmission>()
                         .eq("exam_id", examId)
                         .eq("student_id", actor.getUserId())
                         .eq("question_id", request.questionId()));
                 if (existing > 0) {
-                    throw new IllegalStateException("Answer already submitted");
+                    log.warn("重复提交被拒绝: examId={}, studentId={}, questionId={}, existing={}",
+                            examId, actor.getUserId(), request.questionId(), existing);
+                    throw new IllegalStateException("该题目已提交 (questionId=" + request.questionId() + ")，请勿重复提交");
                 }
             }
 
@@ -400,9 +410,6 @@ public class ExamTakingService {
                     throw new IllegalStateException("已达到最大提交次数限制");
                 }
             }
-        } finally {
-            redisTemplate.delete(lockKey);
-        }
 
         ExamQuestion eq = examQuestionMapper.selectOne(new QueryWrapper<ExamQuestion>()
                 .eq("exam_id", examId)
@@ -446,6 +453,8 @@ public class ExamTakingService {
             
             List<String> selectedList = parseChoiceOptions(selected);
             List<String> correctList = parseChoiceOptions(correct);
+            Collections.sort(selectedList);
+            Collections.sort(correctList);
             
             boolean allCorrect = selectedList.containsAll(correctList) && correctList.containsAll(selectedList);
             submission.setSelectedOption(selected);
@@ -529,6 +538,9 @@ public class ExamTakingService {
         examMonitoringService.updateProgress(examId, actor.getUserId(), request.questionId(), answeredCount);
 
         return ExamSubmissionResponse.fromEntity(submission, responseDetail);
+        } finally {
+            redisTemplate.delete(lockKey);
+        }
     }
 
     public List<ExamSubmissionResponse> listMySubmissions(ExamUserDetails actor, Long examId) {
@@ -547,12 +559,28 @@ public class ExamTakingService {
     public ExamResultResponse finishAndGetResult(ExamUserDetails actor, Long examId) {
         log.info("=== Finishing exam ===");
         log.info("examId: {}, userId: {}", examId, actor.getUserId());
-        
+
         assertStudent(actor);
         log.debug("assertStudent passed");
-        
+
         assertAuthorized(actor.getUserId(), examId);
         log.debug("assertAuthorized passed");
+
+        // 使用 Redis 分布式锁防止并发交卷
+        String lockKey = "exam_finish:" + examId + ":" + actor.getUserId();
+        Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", java.time.Duration.ofSeconds(60));
+        if (locked == null || !locked) {
+            throw new IllegalStateException("正在提交中，请勿重复操作");
+        }
+
+        try {
+        return doFinishAndGetResult(actor, examId);
+        } finally {
+            redisTemplate.delete(lockKey);
+        }
+    }
+
+    private ExamResultResponse doFinishAndGetResult(ExamUserDetails actor, Long examId) {
 
         Exam exam = examService.getByIdOrThrow(examId);
         log.info("Exam name: {}", exam.getName());
@@ -581,6 +609,12 @@ public class ExamTakingService {
                         .eq("exam_id", examId)
                         .eq("student_id", actor.getUserId()));
                 if (p == null || p.getFinishedAt() != null) {
+                    throw new IllegalStateException("考试已提交，请勿重复操作");
+                }
+                // 重新设置 finishedAt 并更新
+                p.setFinishedAt(LocalDateTime.now());
+                int retryUpdated = participantMapper.updateById(p);
+                if (retryUpdated == 0) {
                     throw new IllegalStateException("考试已提交，请勿重复操作");
                 }
             }
@@ -734,7 +768,10 @@ public class ExamTakingService {
                         result.setDetailJson(detailJson);
                         result.setDataHash(hash);
                         result.setUpdatedAt(LocalDateTime.now());
-                        resultMapper.updateById(result);
+                        int retryUpdated = resultMapper.updateById(result);
+                        if (retryUpdated == 0) {
+                            log.error("Failed to update exam result after retry for exam {} student {}", examId, actor.getUserId());
+                        }
                     }
                 }
                 log.debug("Result updated");
@@ -846,12 +883,33 @@ public class ExamTakingService {
     }
 
     private void assertAuthorized(Long studentId, Long examId) {
+        // 1. 先检查 exam_students 表（直接授权）
         long ok = examStudentMapper.selectCount(new QueryWrapper<ExamStudent>()
                 .eq("exam_id", examId)
                 .eq("student_id", studentId));
-        if (ok == 0) {
-            throw new IllegalStateException("Not authorized to take this exam");
+        if (ok > 0) {
+            return;
         }
+
+        // 2. 再检查 exam_classes 表（通过班级间接授权）
+        List<ExamClass> examClasses = examClassMapper.selectList(
+                new QueryWrapper<ExamClass>().eq("exam_id", examId));
+        for (ExamClass ec : examClasses) {
+            long classOk = classStudentMapper.selectCount(
+                    new QueryWrapper<ClassStudent>()
+                            .eq("class_id", ec.getClassId())
+                            .eq("student_id", studentId));
+            if (classOk > 0) {
+                // 学生属于考试的关联班级，自动添加到 exam_students 并放行
+                ExamStudent es = new ExamStudent();
+                es.setExamId(examId);
+                es.setStudentId(studentId);
+                examStudentMapper.insert(es);
+                return;
+            }
+        }
+
+        throw new IllegalStateException("Not authorized to take this exam");
     }
 
     private ExamParticipant getActiveParticipantOrThrow(Long studentId, Long examId) {
@@ -1044,7 +1102,34 @@ public class ExamTakingService {
     }
 
     List<ExamQuestion> getOrGenerateRandomQuestions(Exam exam, Long studentId) {
+        // 先检查是否已生成（快速路径）
         List<ExamQuestion> existing = examQuestionMapper.selectList(new QueryWrapper<ExamQuestion>()
+                .eq("exam_id", exam.getId())
+                .eq("student_id", studentId)
+                .orderByAsc("order_index"));
+        if (!existing.isEmpty()) {
+            return existing;
+        }
+
+        // 使用 Redis 分布式锁防止并发生成随机题目
+        String lockKey = "exam_random:" + exam.getId() + ":" + studentId;
+        Boolean locked = redisTemplate.opsForValue().setIfAbsent(lockKey, "1", java.time.Duration.ofSeconds(30));
+        if (locked == null || !locked) {
+            // 等待其他线程生成完毕后重试查询
+            try { Thread.sleep(500); } catch (InterruptedException ignored) {}
+            existing = examQuestionMapper.selectList(new QueryWrapper<ExamQuestion>()
+                    .eq("exam_id", exam.getId())
+                    .eq("student_id", studentId)
+                    .orderByAsc("order_index"));
+            if (!existing.isEmpty()) {
+                return existing;
+            }
+            throw new IllegalStateException("随机组卷生成中，请稍后重试");
+        }
+
+        try {
+        // 双重检查：获取锁后再次确认
+        existing = examQuestionMapper.selectList(new QueryWrapper<ExamQuestion>()
                 .eq("exam_id", exam.getId())
                 .eq("student_id", studentId)
                 .orderByAsc("order_index"));
@@ -1117,6 +1202,9 @@ public class ExamTakingService {
         }
 
         return eqs;
+        } finally {
+            redisTemplate.delete(lockKey);
+        }
     }
 
     private static List<String> splitCsv(String input) {

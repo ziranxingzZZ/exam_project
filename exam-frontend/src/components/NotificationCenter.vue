@@ -24,7 +24,7 @@
           <div class="message-list" v-loading="loading">
             <template v-if="messages.length > 0">
               <div
-                v-for="msg in messages.slice(0, 5)"
+                v-for="msg in messages.slice(0, 8)"
                 :key="msg.id"
                 class="message-item"
                 :class="{ unread: !msg.isRead }"
@@ -49,7 +49,7 @@
           <div class="message-list">
             <template v-if="announcements.length > 0">
               <div
-                v-for="ann in announcements.slice(0, 5)"
+                v-for="ann in announcements.slice(0, 8)"
                 :key="ann.id"
                 class="message-item"
               >
@@ -78,7 +78,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Bell, Document, Warning, Timer, Trophy, InfoFilled } from '@element-plus/icons-vue'
@@ -94,9 +94,18 @@ const unreadCount = ref(0)
 
 let pollInterval = null
 
+watch(popoverVisible, (newVal) => {
+  if (newVal) {
+    loadData()
+  }
+})
+
 onMounted(() => {
   loadData()
-  pollInterval = setInterval(loadUnreadCount, 30000)
+  pollInterval = setInterval(() => {
+    loadUnreadCount()
+    loadMessages()
+  }, 30000)
 })
 
 onUnmounted(() => {
@@ -162,7 +171,11 @@ const handleMessageClick = async (msg) => {
 
   if (msg.referenceType && msg.referenceId) {
     if (msg.referenceType === 'EXAM') {
-      router.push(`/exam/${msg.referenceId}`)
+      if (msg.type === 'GRADE') {
+        router.push(`/exam/${msg.referenceId}/result`)
+      } else {
+        router.push(`/exam/${msg.referenceId}`)
+      }
     } else if (msg.referenceType === 'HOMEWORK') {
       router.push(`/homework/${msg.referenceId}`)
     }

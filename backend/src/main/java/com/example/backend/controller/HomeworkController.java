@@ -4,10 +4,12 @@ import com.example.backend.common.PageResult;
 import com.example.backend.common.Result;
 import com.example.backend.homework.*;
 import com.example.backend.homework.dto.*;
+import com.example.backend.mapper.HomeworkResultMapper;
 import com.example.backend.security.ExamUserDetails;
 import com.example.backend.security.SecurityUtil;
 import com.example.backend.user.Role;
 import com.example.backend.user.dto.UserResponse;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,10 +22,12 @@ import java.util.Map;
 @RequestMapping("/api/homework")
 public class HomeworkController {
     private final HomeworkService homeworkService;
+    private final HomeworkResultMapper homeworkResultMapper;
     private final ObjectMapper objectMapper;
 
-    public HomeworkController(HomeworkService homeworkService, ObjectMapper objectMapper) {
+    public HomeworkController(HomeworkService homeworkService, HomeworkResultMapper homeworkResultMapper, ObjectMapper objectMapper) {
         this.homeworkService = homeworkService;
+        this.homeworkResultMapper = homeworkResultMapper;
         this.objectMapper = objectMapper;
     }
 
@@ -55,9 +59,18 @@ public class HomeworkController {
     public Result<List<HomeworkResponse>> list() {
         ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
         List<Homework> homeworks = homeworkService.listForActor(actor);
-        List<HomeworkResponse> responses = homeworks.stream()
-                .map(HomeworkResponse::fromEntity)
-                .toList();
+        List<HomeworkResponse> responses;
+        if (actor.getRole() == Role.STUDENT) {
+            responses = homeworks.stream().map(h -> {
+                HomeworkResult result = homeworkResultMapper.selectOne(
+                        new QueryWrapper<HomeworkResult>()
+                                .eq("homework_id", h.getId())
+                                .eq("student_id", actor.getUserId()));
+                return HomeworkResponse.fromEntityWithStudentResult(h, result);
+            }).toList();
+        } else {
+            responses = homeworks.stream().map(HomeworkResponse::fromEntity).toList();
+        }
         return Result.ok(responses);
     }
 
@@ -69,14 +82,33 @@ public class HomeworkController {
             @RequestParam(required = false) Long courseId) {
         ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
         PageResult<Homework> pr = homeworkService.listForActorPaged(actor, page, size, keyword, courseId);
-        List<HomeworkResponse> records = pr.getRecords().stream().map(HomeworkResponse::fromEntity).toList();
+        List<HomeworkResponse> records;
+        if (actor.getRole() == Role.STUDENT) {
+            records = pr.getRecords().stream().map(h -> {
+                HomeworkResult result = homeworkResultMapper.selectOne(
+                        new QueryWrapper<HomeworkResult>()
+                                .eq("homework_id", h.getId())
+                                .eq("student_id", actor.getUserId()));
+                return HomeworkResponse.fromEntityWithStudentResult(h, result);
+            }).toList();
+        } else {
+            records = pr.getRecords().stream().map(HomeworkResponse::fromEntity).toList();
+        }
         return PageResult.ok(records, pr.getTotal(), pr.getPage(), pr.getSize());
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('STUDENT','TEACHER','SUPER_ADMIN')")
     public Result<HomeworkResponse> get(@PathVariable Long id) {
+        ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
         Homework homework = homeworkService.getByIdOrThrow(id);
+        if (actor.getRole() == Role.STUDENT) {
+            HomeworkResult result = homeworkResultMapper.selectOne(
+                    new QueryWrapper<HomeworkResult>()
+                            .eq("homework_id", id)
+                            .eq("student_id", actor.getUserId()));
+            return Result.ok(HomeworkResponse.fromEntityWithStudentResult(homework, result));
+        }
         return Result.ok(HomeworkResponse.fromEntity(homework));
     }
 
@@ -100,6 +132,26 @@ public class HomeworkController {
     public Result<Void> setStudents(@PathVariable Long id, @RequestBody SetHomeworkStudentsRequest request) {
         ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
         homeworkService.setHomeworkStudents(actor, id, request);
+        return Result.ok(null);
+    }
+
+    @GetMapping("/{id}/students")
+    @PreAuthorize("hasAnyRole('TEACHER', 'SUPER_ADMIN')")
+    public Result<List<HomeworkStudentInfo>> getStudents(@PathVariable Long id) {
+        ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
+        Homework homework = homeworkService.getByIdOrThrow(id);
+        if (!actor.getUserId().equals(homework.getCreatedBy()) && actor.getRole() != Role.SUPER_ADMIN) {
+            throw new IllegalStateException("无权查看该作业的学生列表");
+        }
+        List<HomeworkStudentInfo> result = homeworkService.listHomeworkStudentsWithUserInfo(id);
+        return Result.ok(result);
+    }
+
+    @DeleteMapping("/{id}/students/{studentId}")
+    @PreAuthorize("hasAnyRole('TEACHER', 'SUPER_ADMIN')")
+    public Result<Void> removeStudent(@PathVariable Long id, @PathVariable Long studentId) {
+        ExamUserDetails actor = SecurityUtil.currentUserOrThrow();
+        homeworkService.removeHomeworkStudent(actor, id, studentId);
         return Result.ok(null);
     }
 

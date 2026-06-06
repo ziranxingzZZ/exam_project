@@ -7,12 +7,14 @@ import com.example.backend.similarity.CodeSimilarityService;
 import com.example.backend.similarity.OpenSourceSimilarityService;
 import com.example.backend.similarity.dto.SimilarityCheckRequest;
 import com.example.backend.similarity.dto.SimilarityResultResponse;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/similarity")
+@PreAuthorize("hasAnyRole('TEACHER', 'SUPER_ADMIN')")
 public class CodeSimilarityController {
 
     private final CodeSimilarityService similarityService;

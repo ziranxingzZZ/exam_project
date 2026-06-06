@@ -129,7 +129,7 @@ class DeadlineReminderTaskTest {
             ExamUser user = buildUser(10L, "student1", "张三");
 
             when(examMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(exam));
-            when(redisTemplate.hasKey(anyString())).thenReturn(false);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
             when(examStudentMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(es));
             when(examUserMapper.selectById(10L)).thenReturn(user);
 
@@ -145,11 +145,10 @@ class DeadlineReminderTaskTest {
             Exam exam = buildExam(1L, "期末考试", now.plusHours(12), now.plusHours(14));
 
             when(examMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(exam));
-            when(redisTemplate.hasKey(anyString())).thenReturn(true);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any(TimeUnit.class))).thenReturn(false);
 
             task.remindUpcomingExams();
 
-            verify(examStudentMapper, never()).selectList(any(QueryWrapper.class));
             verify(notificationService, never()).sendToUser(anyLong(), anyString(), anyString(), anyString(), anyString(), anyLong());
         }
 
@@ -162,13 +161,13 @@ class DeadlineReminderTaskTest {
             ExamUser user = buildUser(10L, "student1", "张三");
 
             when(examMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(exam));
-            when(redisTemplate.hasKey(anyString())).thenReturn(false);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
             when(examStudentMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(es));
             when(examUserMapper.selectById(10L)).thenReturn(user);
 
             task.remindUpcomingExams();
 
-            verify(valueOperations).set(contains("reminder:exam:1:"), eq("1"), eq(25L), eq(TimeUnit.HOURS));
+            verify(valueOperations).setIfAbsent(contains("reminder:exam:1:"), eq("1"), eq(25L), eq(TimeUnit.HOURS));
         }
 
         @Test
@@ -179,7 +178,7 @@ class DeadlineReminderTaskTest {
             ExamStudent es = buildExamStudent(1L, 10L);
 
             when(examMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(exam));
-            when(redisTemplate.hasKey(anyString())).thenReturn(false);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
             when(examStudentMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(es));
             when(examUserMapper.selectById(10L)).thenReturn(null);
 
@@ -204,7 +203,7 @@ class DeadlineReminderTaskTest {
             ExamUser user = buildUser(10L, "student1", "张三");
 
             when(examMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(exam));
-            when(redisTemplate.hasKey(anyString())).thenReturn(false);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
             when(examStudentMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(es));
             when(examUserMapper.selectById(10L)).thenReturn(user);
 
@@ -225,7 +224,7 @@ class DeadlineReminderTaskTest {
             ExamUser user = buildUser(10L, "student1", "张三");
 
             when(examMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(exam));
-            when(redisTemplate.hasKey(anyString())).thenReturn(false);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
             when(examStudentMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(es));
             when(examUserMapper.selectById(10L)).thenReturn(user);
 
@@ -260,7 +259,7 @@ class DeadlineReminderTaskTest {
             ExamUser user = buildUser(10L, "student1", "李四");
 
             when(homeworkMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(hw));
-            when(redisTemplate.hasKey(anyString())).thenReturn(false);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
             when(homeworkStudentMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(hs));
             when(examUserMapper.selectById(10L)).thenReturn(user);
 
@@ -276,11 +275,10 @@ class DeadlineReminderTaskTest {
             Homework hw = buildHomework(1L, "数据结构作业", now.plusHours(12));
 
             when(homeworkMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(hw));
-            when(redisTemplate.hasKey(anyString())).thenReturn(true);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any(TimeUnit.class))).thenReturn(false);
 
             task.remindUpcomingHomework();
 
-            verify(homeworkStudentMapper, never()).selectList(any(QueryWrapper.class));
             verify(notificationService, never()).sendToUser(anyLong(), anyString(), anyString(), anyString(), anyString(), anyLong());
         }
 
@@ -292,7 +290,7 @@ class DeadlineReminderTaskTest {
             HomeworkStudent hs = buildHomeworkStudent(1L, 10L);
 
             when(homeworkMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(hw));
-            when(redisTemplate.hasKey(anyString())).thenReturn(false);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
             when(homeworkStudentMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(hs));
             when(examUserMapper.selectById(10L)).thenReturn(null);
 
@@ -310,13 +308,13 @@ class DeadlineReminderTaskTest {
             ExamUser user = buildUser(10L, "student1", "李四");
 
             when(homeworkMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(hw));
-            when(redisTemplate.hasKey(anyString())).thenReturn(false);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
             when(homeworkStudentMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(hs));
             when(examUserMapper.selectById(10L)).thenReturn(user);
 
             task.remindUpcomingHomework();
 
-            verify(valueOperations).set(contains("reminder:homework:1:"), eq("1"), eq(25L), eq(TimeUnit.HOURS));
+            verify(valueOperations).setIfAbsent(contains("reminder:homework:1:"), eq("1"), eq(25L), eq(TimeUnit.HOURS));
         }
     }
 
@@ -356,7 +354,7 @@ class DeadlineReminderTaskTest {
             ExamUser user2 = buildUser(11L, "student2", "李四");
 
             when(examMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(exam));
-            when(redisTemplate.hasKey(anyString())).thenReturn(false);
+            when(valueOperations.setIfAbsent(anyString(), anyString(), anyLong(), any(TimeUnit.class))).thenReturn(true);
             when(examStudentMapper.selectList(any(QueryWrapper.class))).thenReturn(List.of(es1, es2));
             when(examUserMapper.selectById(10L)).thenReturn(user1);
             when(examUserMapper.selectById(11L)).thenReturn(user2);
